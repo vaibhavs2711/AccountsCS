@@ -20,6 +20,7 @@ from commission import (
     get_progress_color, get_progress_percentage,
 )
 import models
+import notifications
 from flask_wtf.csrf import CSRFProtect, CSRFError
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -1250,14 +1251,29 @@ def employee_apply_leave():
             blocked=True,
             status='REJECTED'
         )
+        notifications.notify_leave_applied(
+            employee_name=employee['name'],
+            leave_date_str=leave_formatted,
+            reason=reason,
+            status='REJECTED',
+            applied_at=now.strftime('%d %b %Y, %I:%M %p')
+        )
         return redirect(url_for('employee_leaves'))
 
+    leave_formatted = leave_date_obj.strftime('%A, %d %b %Y')
     models.create_leave_request(
         employee_id=employee['id'],
         date_of_leave=date_str,
         reason=reason,
         blocked=False,
         status='APPROVED'
+    )
+    notifications.notify_leave_applied(
+        employee_name=employee['name'],
+        leave_date_str=leave_formatted,
+        reason=reason,
+        status='APPROVED',
+        applied_at=now.strftime('%d %b %Y, %I:%M %p')
     )
     session['leave_success_emp'] = 'Leave request submitted and auto-approved!'
     return redirect(url_for('employee_leaves'))

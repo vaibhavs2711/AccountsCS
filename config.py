@@ -47,3 +47,9 @@ WTF_CSRF_SSL_STRICT = os.environ.get('FLASK_ENV') == 'production'
 
 # Security Headers
 TALISMAN_ENABLED = os.environ.get('FLASK_ENV') == 'production'
+
+# WhatsApp Notifications (Green-API)
+GREEN_API_URL = os.environ.get('GREEN_API_URL') or ''
+GREEN_API_ID_INSTANCE = os.environ.get('GREEN_API_ID_INSTANCE') or ''
+GREEN_API_TOKEN = os.environ.get('GREEN_API_TOKEN') or ''
+WHATSAPP_NOTIFY_NUMBERS = os.environ.get('WHATSAPP_NOTIFY_NUMBERS') or os.environ.get('DMISTRY_WHATSAPP_NUMBER') or ''

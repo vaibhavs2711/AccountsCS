@@ -13,6 +13,10 @@ services:
       - MYSQL_PASSWORD=cityscope-secure-db-pass
       - MYSQL_DB=cityscope_accounts
       - SECRET_KEY=cityscope-secret-key-change-in-production-2024
+      - GREEN_API_URL=${GREEN_API_URL:-}
+      - GREEN_API_ID_INSTANCE=${GREEN_API_ID_INSTANCE:-}
+      - GREEN_API_TOKEN=${GREEN_API_TOKEN:-}
+      - WHATSAPP_NOTIFY_NUMBERS=${WHATSAPP_NOTIFY_NUMBERS:-}
     depends_on:
       - db
 
