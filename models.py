@@ -687,6 +687,41 @@ def get_all_leave_requests(month=None, year=None, employee_id=None, status=None,
         db.close()
 
 
+def get_leave_request_by_id(leave_id: int):
+    """Return a single leave request with employee name by ID."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT lr.*, u.name AS employee_name
+                   FROM leave_requests lr
+                   JOIN users u ON lr.employee_id = u.id
+                   WHERE lr.id = %s""",
+                (leave_id,)
+            )
+            return cur.fetchone()
+    finally:
+        db.close()
+
+
+def get_latest_pending_leave_request():
+    """Return the most recently submitted PENDING leave request."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT lr.*, u.name AS employee_name
+                   FROM leave_requests lr
+                   JOIN users u ON lr.employee_id = u.id
+                   WHERE lr.status = 'PENDING'
+                   ORDER BY lr.id DESC
+                   LIMIT 1"""
+            )
+            return cur.fetchone()
+    finally:
+        db.close()
+
+
 def get_approved_leaves_for_date(target_date: str):
     """Return all approved leave requests for a specific YYYY-MM-DD date."""
     db = get_db()

@@ -1261,7 +1261,7 @@ def employee_apply_leave():
         return redirect(url_for('employee_leaves'))
 
     leave_formatted = leave_date_obj.strftime('%A, %d %b %Y')
-    models.create_leave_request(
+    leave_id = models.create_leave_request(
         employee_id=employee['id'],
         date_of_leave=date_str,
         reason=reason,
@@ -1273,7 +1273,8 @@ def employee_apply_leave():
         leave_date_str=leave_formatted,
         reason=reason,
         status='PENDING',
-        applied_at=now.strftime('%d %b %Y, %I:%M %p')
+        applied_at=now.strftime('%d %b %Y, %I:%M %p'),
+        leave_id=leave_id,
     )
     session['leave_success_emp'] = 'Leave request submitted! Waiting for admin approval.'
     return redirect(url_for('employee_leaves'))

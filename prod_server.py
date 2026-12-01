@@ -13,5 +13,6 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     threads = int(os.environ.get('THREADS', 6))
     notifications.start_daily_leave_scheduler()
+    notifications.start_whatsapp_reply_listener()
     print(f"Starting Cityscope Accounts Production Server on http://{host}:{port} with {threads} worker threads...")
     serve(app, host=host, port=port, threads=threads)
