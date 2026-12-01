@@ -1266,16 +1266,16 @@ def employee_apply_leave():
         date_of_leave=date_str,
         reason=reason,
         blocked=False,
-        status='APPROVED'
+        status='PENDING'
     )
     notifications.notify_leave_applied(
         employee_name=employee['name'],
         leave_date_str=leave_formatted,
         reason=reason,
-        status='APPROVED',
+        status='PENDING',
         applied_at=now.strftime('%d %b %Y, %I:%M %p')
     )
-    session['leave_success_emp'] = 'Leave request submitted and auto-approved!'
+    session['leave_success_emp'] = 'Leave request submitted! Waiting for admin approval.'
     return redirect(url_for('employee_leaves'))
 
 
@@ -1295,9 +1295,9 @@ def employee_cancel_leave(id):
         session['leave_error_emp'] = 'Leave request not found or access denied.'
         return redirect(url_for('employee_leaves'))
 
-    # Only allow canceling APPROVED leaves
-    if target_leave['status'] != 'APPROVED':
-        session['leave_error_emp'] = 'Only approved leaves can be cancelled.'
+    # Only allow canceling PENDING or APPROVED leaves
+    if target_leave['status'] not in ('PENDING', 'APPROVED'):
+        session['leave_error_emp'] = 'Only pending or approved leaves can be cancelled.'
         return redirect(url_for('employee_leaves'))
 
     # Optional: only allow canceling future leaves

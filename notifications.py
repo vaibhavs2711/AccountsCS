@@ -76,7 +76,12 @@ def notify_leave_applied(employee_name: str, leave_date_str: str, reason: str, s
     if not all([config.GREEN_API_URL, config.GREEN_API_ID_INSTANCE, config.GREEN_API_TOKEN, config.WHATSAPP_NOTIFY_NUMBERS]):
         return
 
-    status_label = "✅ Auto-Approved" if status == "APPROVED" else "❌ Rejected (Late Request)"
+    status_map = {
+        "APPROVED": "✅ Approved",
+        "PENDING": "⏳ Pending Admin Approval",
+        "REJECTED": "❌ Rejected (Late Request)",
+    }
+    status_label = status_map.get(status, status)
     reason_text = reason if reason else "Not specified"
 
     message = (
