@@ -5,3 +5,4 @@ venv/
 *.env
 *.pem
 *.key
+.last_daily_leave_notify.txt
