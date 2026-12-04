@@ -31,8 +31,22 @@
     <!-- 1. Employee Info Card -->
     <div class="card emp-info-card" style="padding: 24px 20px; text-align: center; margin-bottom: 16px;">
         <div class="emp-name" style="font-size: 1.4rem; font-weight: 700; color: var(--primary);">{{ employee.name }}</div>
-        <div class="emp-meta" style="font-size: 0.9rem; color: var(--text-muted); margin-top: 4px; font-weight: 600;">Salary: {{ salary_fmt }}</div>
+        <div class="emp-meta" style="font-size: 0.9rem; color: var(--text-muted); margin-top: 4px; font-weight: 600;">
+            {% if employee.team_type == 'ADMIN_STAFF' %}Admin Staff • {% endif %}Salary: {{ salary_fmt }}
+        </div>
     </div>
+
+    {% if employee.team_type == 'ADMIN_STAFF' %}
+    <div class="card" style="padding: 24px 20px; text-align: center; margin-bottom: 16px;">
+        <div style="font-size: 1.05rem; font-weight: 700; color: var(--primary); margin-bottom: 8px;">Leave Management</div>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">
+            Apply for leave or check the approval status of your leave requests.
+        </p>
+        <a href="{{ url_for('employee_leaves') }}" class="btn btn-primary" style="padding: 10px 24px; border-radius: 8px; text-decoration: none; font-weight: 600;">
+            Go to My Leaves →
+        </a>
+    </div>
+    {% else %}
 
     <!-- Historical Time Period Selector Bar (Auto-updating on selection) -->
     <div class="card" style="margin-bottom: 16px; padding: 14px 20px; background: #f8fafc; border: 1px solid var(--border);">
@@ -264,6 +278,7 @@
             <p class="text-muted-custom" style="font-size:0.85rem; padding:8px 0;">No transactions yet.</p>
         {% endif %}
     </div>
+    {% endif %}
 
 </div>
 <script>

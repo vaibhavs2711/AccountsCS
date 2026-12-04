@@ -6,7 +6,7 @@ Safe to run multiple times (idempotent).
 
 import pymysql
 import config
-from auth import hash_password
+from auth import hash_password, verify_password
 
 
 def run_seed():
@@ -51,7 +51,7 @@ def run_seed():
                     email VARCHAR(255) NOT NULL UNIQUE,
                     password VARCHAR(255) NOT NULL,
                     role ENUM('ADMIN', 'EMPLOYEE') NOT NULL DEFAULT 'EMPLOYEE',
-                    team_type ENUM('CORE_TEAM', 'NORMAL_TEAM', 'RENT_TEAM') NULL,
+                    team_type ENUM('CORE_TEAM', 'NORMAL_TEAM', 'RENT_TEAM', 'ADMIN_STAFF') NULL,
                     salary DOUBLE NOT NULL DEFAULT 0,
                     target_multiplier DOUBLE NOT NULL DEFAULT 7.0,
                     commission_rate DOUBLE NOT NULL DEFAULT 0.20,
@@ -107,9 +107,13 @@ def run_seed():
                 print("✔ Buyer/Seller name & broker columns migrated on transactions.")
             # users table migrations
             cur.execute("SHOW COLUMNS FROM users LIKE 'team_type'")
-            if cur.fetchone() is None:
-                cur.execute("ALTER TABLE users ADD COLUMN team_type ENUM('CORE_TEAM', 'NORMAL_TEAM', 'RENT_TEAM') NULL")
+            team_type_col = cur.fetchone()
+            if team_type_col is None:
+                cur.execute("ALTER TABLE users ADD COLUMN team_type ENUM('CORE_TEAM', 'NORMAL_TEAM', 'RENT_TEAM', 'ADMIN_STAFF') NULL")
                 print("✔ Column 'team_type' migrated on users.")
+            elif 'admin_staff' not in str(team_type_col[1]).lower():
+                cur.execute("ALTER TABLE users MODIFY COLUMN team_type ENUM('CORE_TEAM', 'NORMAL_TEAM', 'RENT_TEAM', 'ADMIN_STAFF') NULL")
+                print("✔ Column 'team_type' ENUM updated with ADMIN_STAFF.")
 
             cur.execute("SHOW COLUMNS FROM users LIKE 'salary'")
             if cur.fetchone() is None:
@@ -241,17 +245,25 @@ def run_seed():
             # ----------------------------------------------------------
             # 3. Seed admin user (skip if already exists)
             # ----------------------------------------------------------
-            cur.execute("SELECT id FROM users WHERE email = %s", ('admin@cityscope.in',))
-            if cur.fetchone() is None:
-                hashed = hash_password('admin123')
+            cur.execute("SELECT id, password FROM users WHERE email = %s", ('admin@cityscope.in',))
+            admin_row = cur.fetchone()
+            if admin_row is None:
+                hashed = hash_password('Dpmcitypinak@141177')
                 cur.execute(
                     """INSERT INTO users (name, email, password, role)
                        VALUES (%s, %s, %s, %s)""",
                     ('Admin', 'admin@cityscope.in', hashed, 'ADMIN')
                 )
-                print("✔ Admin user seeded (admin@cityscope.in / admin123).")
+                print("✔ Admin user seeded (admin@cityscope.in).")
             else:
-                print("ℹ Admin user already exists — skipped.")
+                if verify_password(admin_row[1], 'admin123'):
+                    cur.execute(
+                        "UPDATE users SET password = %s WHERE id = %s",
+                        (hash_password('Dpmcitypinak@141177'), admin_row[0])
+                    )
+                    print("✔ Admin user password updated from default.")
+                else:
+                    print("ℹ Admin user already exists — skipped.")
 
             # --- Seed dmistry@cityscope.in ---
             cur.execute("SELECT id FROM users WHERE email = %s", ('dmistry@cityscope.in',))

@@ -17,6 +17,7 @@ TEAM_CONFIG = {
     'CORE_TEAM':   {'multiplier': 10, 'commission_rate': 0.30, 'label': 'Core Team'},
     'NORMAL_TEAM': {'multiplier': 7,  'commission_rate': 0.20, 'label': 'Normal Team'},
     'RENT_TEAM':   {'multiplier': 5,  'commission_rate': 0.20, 'label': 'Rent Team'},
+    'ADMIN_STAFF': {'multiplier': 0,  'commission_rate': 0.00, 'label': 'Admin Staff'},
 }
 
 GST_RATE = 0.06  # 6%

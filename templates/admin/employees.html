@@ -73,6 +73,9 @@
                     <option value="RENT_TEAM" {% if request.form.get('team_type')=='RENT_TEAM' %}selected{% endif %}>
                         Rent Team (5x target, 20% commission)
                     </option>
+                    <option value="ADMIN_STAFF" {% if request.form.get('team_type')=='ADMIN_STAFF' %}selected{% endif %}>
+                        Admin Staff (Leave &amp; Salary only, no target/commission)
+                    </option>
                 </select>
             </div>
             <div style="flex:1;">
@@ -139,6 +142,8 @@
                                 <span style="background-color: #bfdbfe; color: #1e40af; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; white-space: nowrap;">{{ emp.team_label }}</span>
                             {% elif emp.team_type == 'RENT_TEAM' %}
                                 <span style="background-color: #bbf7d0; color: #166534; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; white-space: nowrap;">{{ emp.team_label }}</span>
+                            {% elif emp.team_type == 'ADMIN_STAFF' %}
+                                <span style="background-color: #f3e8ff; color: #6b21a8; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; white-space: nowrap;">{{ emp.team_label }}</span>
                             {% else %}
                                 <span style="background-color: #e2e8f0; color: #475569; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; white-space: nowrap;">{{ emp.team_label }}</span>
                             {% endif %}
@@ -205,6 +210,7 @@ function autoFillTeamDefaults(team) {
     if (team === 'CORE_TEAM') { mult.value = '10'; rate.value = '30'; }
     else if (team === 'NORMAL_TEAM') { mult.value = '7'; rate.value = '20'; }
     else if (team === 'RENT_TEAM') { mult.value = '5'; rate.value = '20'; }
+    else if (team === 'ADMIN_STAFF') { mult.value = '0'; rate.value = '0'; }
 }
 
 function openAddModal() {

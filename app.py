@@ -190,10 +190,10 @@ def admin_dashboard():
     pending_leaves = models.get_pending_leave_count()
 
     # Leaderboard: each employee's business this month vs target
-    employees = models.get_all_employees()
+    employees = [e for e in models.get_all_employees() if e.get('team_type') != 'ADMIN_STAFF']
     leaderboard = []
     for emp in employees:
-        if not emp['team_type']:
+        if not emp['team_type'] or emp['team_type'] == 'ADMIN_STAFF':
             continue
         tc = TEAM_CONFIG.get(emp['team_type'], {})
         target = get_monthly_target(emp['salary'], target_multiplier=emp['target_multiplier'])
@@ -239,14 +239,17 @@ def admin_employees():
     employees = []
     for emp in employees_raw:
         tc = TEAM_CONFIG.get(emp['team_type'], {})
-        target = get_monthly_target(emp['salary'], target_multiplier=emp['target_multiplier']) if emp['team_type'] else 0
+        target = get_monthly_target(emp['salary'], target_multiplier=emp['target_multiplier']) if emp['team_type'] and emp['team_type'] != 'ADMIN_STAFF' else 0
         employees.append({
             **emp,
             'team_label': tc.get('label', emp['team_type'] or '-'),
             'salary_fmt': format_inr(emp['salary']),
-            'target_fmt': format_inr(target),
+            'target_fmt': '—' if emp['team_type'] == 'ADMIN_STAFF' else format_inr(target),
             'joined': emp['created_at'].strftime('%d %b %Y') if emp['created_at'] else '-',
         })
+
+    # Show Admin Staff at the bottom of the Employees page
+    employees.sort(key=lambda e: 1 if e.get('team_type') == 'ADMIN_STAFF' else 0)
 
     # Check for flash messages (success/error passed via session)
     success = session.pop('emp_success', None)
@@ -374,7 +377,7 @@ def admin_transactions():
     else:
         period_label = "All Time"
 
-    employees = models.get_all_employees()
+    employees = [e for e in models.get_all_employees() if e.get('team_type') != 'ADMIN_STAFF']
     selected_employee = next((e for e in employees if e['id'] == sel_emp), None) if sel_emp else None
 
     # Fetch transactions filtered
@@ -767,7 +770,7 @@ def admin_leaves():
     available_years = list(range(now.year + 1, now.year - 3, -1))
 
     # All employees for dropdown
-    employees = models.get_all_employees()
+    employees = [e for e in models.get_all_employees() if e.get('team_type') != 'ADMIN_STAFF']
     selected_employee = next((e for e in employees if e['id'] == sel_emp), None) if sel_emp else None
 
     # Fetch pending leaves (for the employee if employee selected)
@@ -1356,7 +1359,7 @@ def employee_leaderboard():
     leaderboard_quarterly = []
 
     for emp in all_employees:
-        if not emp['team_type']:
+        if not emp['team_type'] or emp['team_type'] == 'ADMIN_STAFF':
             continue
         
         m_target = get_monthly_target(emp['salary'], target_multiplier=emp['target_multiplier'])
@@ -1404,12 +1407,12 @@ def admin_leaderboard():
     month, year = period['month'], period['year']
     quarter, fy_year = period['quarter'], period['fy_year']
 
-    employees = models.get_all_employees()
+    employees = [e for e in models.get_all_employees() if e.get('team_type') != 'ADMIN_STAFF']
     leaderboard_monthly = []
     leaderboard_quarterly = []
 
     for emp in employees:
-        if not emp['team_type']:
+        if not emp['team_type'] or emp['team_type'] == 'ADMIN_STAFF':
             continue
         tc = TEAM_CONFIG.get(emp['team_type'], {})
         
@@ -1562,5 +1565,10 @@ def admin_delete_transaction(id):
 # ---------------------------------------------------------------------------
 
 if __name__ == '__main__':
+    try:
+        import seed
+        seed.run_seed()
+    except Exception as e:
+        print(f"Warning: seed check skipped: {e}")
     app.run(debug=True, host='0.0.0.0', port=5000)
 
