@@ -1563,6 +1563,76 @@ def admin_delete_transaction(id):
         session['txn_error'] = 'Transaction not found.'
     return redirect(url_for('admin_transactions'))
 
+@app.route('/admin/profile', methods=['GET', 'POST'])
+@admin_required
+def admin_profile():
+    """Admin profile page to view/update name and email."""
+    user = get_current_user()
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        email = request.form.get('email', '').strip()
+
+        if not name or not email:
+            session['profile_error'] = 'Name and email are required.'
+            return redirect(url_for('admin_profile'))
+
+        if not models.validate_name(name):
+            session['profile_error'] = 'Invalid name format.'
+            return redirect(url_for('admin_profile'))
+
+        if not models.validate_email(email):
+            session['profile_error'] = 'Invalid email format.'
+            return redirect(url_for('admin_profile'))
+
+        existing = models.get_user_by_email(email)
+        if existing and existing['id'] != user['id']:
+            session['profile_error'] = f'Email "{email}" is already in use by another account.'
+            return redirect(url_for('admin_profile'))
+
+        models.update_admin_profile(user['id'], name, email)
+        session['profile_success'] = 'Profile updated successfully!'
+        return redirect(url_for('admin_profile'))
+
+    success = session.pop('profile_success', None)
+    error = session.pop('profile_error', None)
+    return render_template('admin/profile.html',
+        current_user=user,
+        success=success,
+        error=error,
+    )
+
+
+@app.route('/admin/profile/password', methods=['POST'])
+@admin_required
+def admin_change_password():
+    """Allow logged-in admin to change their own password."""
+    user = get_current_user()
+    current_password = request.form.get('current_password', '')
+    new_password = request.form.get('new_password', '').strip()
+    confirm_password = request.form.get('confirm_password', '').strip()
+
+    if not current_password or not new_password or not confirm_password:
+        session['profile_error'] = 'All password fields are required.'
+        return redirect(url_for('admin_profile'))
+
+    if not verify_password(user['password'], current_password):
+        session['profile_error'] = 'Current password is incorrect.'
+        return redirect(url_for('admin_profile'))
+
+    valid, msg = models.validate_password_strength(new_password)
+    if not valid:
+        session['profile_error'] = msg
+        return redirect(url_for('admin_profile'))
+
+    if new_password != confirm_password:
+        session['profile_error'] = 'New passwords do not match.'
+        return redirect(url_for('admin_profile'))
+
+    models.update_user_password(user['id'], hash_password(new_password))
+    session['profile_success'] = 'Password updated successfully!'
+    return redirect(url_for('admin_profile'))
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

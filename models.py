@@ -890,6 +890,16 @@ def update_user_password(user_id: int, password_hash: str):
         db.close()
 
 
+def update_admin_profile(user_id: int, name: str, email: str):
+    """Update an admin user's name and email."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute("UPDATE users SET name = %s, email = %s WHERE id = %s", (name, email, user_id))
+    finally:
+        db.close()
+
+
 def delete_user(user_id: int):
     """Delete a user and all their associated records (leaves, transactions, commissions, payouts, advances)."""
     db = get_db()

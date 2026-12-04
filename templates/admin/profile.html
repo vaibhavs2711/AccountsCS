@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+
+{% block title %}My Profile — Cityscope Admin{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2 style="color:var(--text);">Admin Profile</h2>
+        <div class="page-meta" style="margin-top:4px;">Manage your account details and password.</div>
+    </div>
+</div>
+
+{% if success %}
+<div class="alert-success">{{ success }}</div>
+{% endif %}
+{% if error %}
+<div class="alert-error">{{ error }}</div>
+{% endif %}
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;">
+    <!-- Profile Details Card -->
+    <div class="card">
+        <div class="card-title">Profile Information</div>
+        <form method="POST" action="{{ url_for('admin_profile') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="mb-3">
+                <label class="form-label" style="font-size:0.85rem; font-weight:600;">Full Name</label>
+                <input type="text" class="form-control" name="name" required value="{{ current_user.name }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" style="font-size:0.85rem; font-weight:600;">Email Address</label>
+                <input type="email" class="form-control" name="email" required value="{{ current_user.email }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" style="font-size:0.85rem; font-weight:600;">Role</label>
+                <input type="text" class="form-control" value="Super Admin" disabled style="background: #f8fafc; color: var(--text-muted);">
+            </div>
+            <button type="submit" class="btn btn-primary">Save Profile</button>
+        </form>
+    </div>
+
+    <!-- Change Password Card -->
+    <div class="card">
+        <div class="card-title">Change Password</div>
+        <form method="POST" action="{{ url_for('admin_change_password') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="mb-3">
+                <label class="form-label" style="font-size:0.85rem; font-weight:600;">Current Password</label>
+                <input type="password" class="form-control" name="current_password" required placeholder="Enter current password">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" style="font-size:0.85rem; font-weight:600;">New Password</label>
+                <input type="password" class="form-control" name="new_password" required placeholder="Enter new password">
+                <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">Min 8 chars with uppercase, lowercase, number &amp; special char.</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" style="font-size:0.85rem; font-weight:600;">Confirm New Password</label>
+                <input type="password" class="form-control" name="confirm_password" required placeholder="Re-enter new password">
+            </div>
+            <button type="submit" class="btn btn-primary">Update Password</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
