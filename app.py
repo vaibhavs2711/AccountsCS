@@ -318,8 +318,11 @@ def admin_add_employee():
         return redirect(url_for('admin_employees'))
 
     hashed = hash_password(password)
-    models.create_user(name, email, hashed, 'EMPLOYEE', team_type, salary, target_multiplier, commission_rate)
-    session['emp_success'] = f'Employee "{name}" added successfully!'
+    try:
+        models.create_user(name, email, hashed, 'EMPLOYEE', team_type, salary, target_multiplier, commission_rate)
+        session['emp_success'] = f'Employee "{name}" added successfully!'
+    except Exception as e:
+        session['emp_error'] = f'Could not add employee: {e}'
     return redirect(url_for('admin_employees'))
 
 

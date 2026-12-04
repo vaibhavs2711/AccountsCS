@@ -18,6 +18,13 @@
     <button class="btn btn-primary" onclick="openAddModal()">+ Add Employee</button>
 </div>
 
+{% if success %}
+<div class="alert-success">{{ success }}</div>
+{% endif %}
+{% if error %}
+<div class="alert-error">{{ error }}</div>
+{% endif %}
+
 <!-- Add Employee Form Modal -->
 <div class="modal-overlay" id="employeeModal">
     <div class="modal-content">
@@ -26,13 +33,6 @@
                 <span>Add New Employee</span>
                 <span style="cursor: pointer; font-size: 1.2rem; color: var(--text-muted);" onclick="closeModal()">✕</span>
             </div>
-
-    {% if success %}
-    <div class="alert-success">{{ success }}</div>
-    {% endif %}
-    {% if error %}
-    <div class="alert-error">{{ error }}</div>
-    {% endif %}
 
     <form method="POST" action="{{ url_for('admin_add_employee') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -51,7 +51,8 @@
         <div class="d-flex gap-3 mb-3 form-row-custom">
             <div style="flex:1;">
                 <label class="form-label" style="font-size:0.85rem; font-weight:600;">Password</label>
-                <input type="text" class="form-control" name="password" required placeholder="Initial password">
+                <input type="text" class="form-control" name="password" required placeholder="e.g. Staff@123">
+                <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">Min 8 chars with uppercase, lowercase, number &amp; special char.</div>
             </div>
             <div style="flex:1;">
                 <label class="form-label" style="font-size:0.85rem; font-weight:600;">Monthly Salary ₹</label>
