@@ -1,0 +1,13 @@
+{
+  "name": "cityscope-whatsapp-bot",
+  "version": "1.0.0",
+  "description": "Local WPPConnect WhatsApp service for CityScope Accounts",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@wppconnect-team/wppconnect": "^1.35.0",
+    "express": "^4.21.2"
+  }
+}

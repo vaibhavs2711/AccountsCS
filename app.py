@@ -1633,6 +1633,21 @@ def admin_change_password():
     return redirect(url_for('admin_profile'))
 
 
+@app.route('/internal/whatsapp-reply', methods=['POST'])
+@csrf.exempt
+@limiter.exempt
+def internal_whatsapp_reply():
+    """Receive YES/NO WhatsApp replies forwarded by the local WPPConnect bot."""
+    if request.headers.get('X-WPP-Secret') != config.WPPCONNECT_SECRET:
+        return jsonify({'ok': False, 'error': 'Unauthorized'}), 401
+
+    data = request.get_json(silent=True) or {}
+    sender = data.get('from', '')
+    text = data.get('text', '')
+    reply = notifications.process_whatsapp_reply(sender, text)
+    return jsonify({'ok': True, 'reply': reply})
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

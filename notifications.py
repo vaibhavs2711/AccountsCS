@@ -1,6 +1,6 @@
 """
-Cityscope Accounts — WhatsApp Notification Helper (Green-API)
-Sends non-blocking background WhatsApp alerts when employees apply for leave.
+Cityscope Accounts — WhatsApp Notification Helper (Local WPPConnect Service)
+Sends non-blocking background WhatsApp alerts and processes YES/NO leave replies.
 """
 
 import json
@@ -15,39 +15,43 @@ import config
 import models
 
 
+def _digits_only(number: str) -> str:
+    """Extract digits from a phone number or chat ID."""
+    return ''.join(ch for ch in str(number or '') if ch.isdigit())
+
+
 def _format_chat_id(number: str) -> str:
-    """Normalize a phone number or group ID into Green-API chatId format."""
+    """Normalize a phone number or group ID into WhatsApp chatId format."""
     cleaned = number.strip()
     if cleaned.endswith('@c.us') or cleaned.endswith('@g.us'):
         return cleaned
-    digits = ''.join(ch for ch in cleaned if ch.isdigit())
-    return f"{digits}@c.us"
+    return f"{_digits_only(cleaned)}@c.us"
 
 
-def _send_green_api_message(chat_id: str, message: str) -> None:
-    """Send a single WhatsApp message via Green-API (runs in background thread)."""
-    api_url = config.GREEN_API_URL.rstrip('/')
-    id_instance = config.GREEN_API_ID_INSTANCE
-    api_token = config.GREEN_API_TOKEN
-
-    if not all([api_url, id_instance, api_token, chat_id]):
+def _send_wppconnect_message(chat_id: str, message: str) -> None:
+    """Send a single WhatsApp message via the local WPPConnect service."""
+    base_url = (config.WPPCONNECT_URL or '').rstrip('/')
+    if not all([base_url, chat_id, message]):
         return
 
-    url = f"{api_url}/waInstance{id_instance}/sendMessage/{api_token}"
+    url = f"{base_url}/send"
     payload = json.dumps({
-        "chatId": chat_id,
+        "to": chat_id,
         "message": message,
     }).encode('utf-8')
 
     req = urllib.request.Request(
         url,
         data=payload,
-        headers={'Content-Type': 'application/json'},
+        headers={
+            'Content-Type': 'application/json',
+            'X-WPP-Secret': config.WPPCONNECT_SECRET,
+        },
         method='POST',
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=15) as resp:
             if resp.status not in (200, 201):
                 print(f"[WhatsApp] Unexpected status {resp.status} for {chat_id}")
     except urllib.error.HTTPError as e:
@@ -58,14 +62,14 @@ def _send_green_api_message(chat_id: str, message: str) -> None:
 
 def _broadcast_message(message: str) -> None:
     """Send a WhatsApp message to all configured notification numbers in background threads."""
-    if not all([config.GREEN_API_URL, config.GREEN_API_ID_INSTANCE, config.GREEN_API_TOKEN, config.WHATSAPP_NOTIFY_NUMBERS]):
+    if not all([config.WPPCONNECT_URL, config.WHATSAPP_NOTIFY_NUMBERS]):
         return
 
     raw_numbers = [n.strip() for n in config.WHATSAPP_NOTIFY_NUMBERS.split(',') if n.strip()]
     for number in raw_numbers:
         chat_id = _format_chat_id(number)
         thread = threading.Thread(
-            target=_send_green_api_message,
+            target=_send_wppconnect_message,
             args=(chat_id, message),
             daemon=True,
         )
@@ -74,7 +78,7 @@ def _broadcast_message(message: str) -> None:
 
 def notify_leave_applied(employee_name: str, leave_date_str: str, reason: str, status: str, applied_at: str, leave_id: int = None) -> None:
     """Send a WhatsApp notification to configured admin/D Mistry numbers when an employee applies for leave."""
-    if not all([config.GREEN_API_URL, config.GREEN_API_ID_INSTANCE, config.GREEN_API_TOKEN, config.WHATSAPP_NOTIFY_NUMBERS]):
+    if not all([config.WPPCONNECT_URL, config.WHATSAPP_NOTIFY_NUMBERS]):
         return
 
     status_map = {
@@ -169,11 +173,11 @@ def start_daily_leave_scheduler() -> None:
 _REPLY_PATTERN = re.compile(r'^(yes|y|approve|approved|no|n|reject|rejected)(?:\s+#?(\d+))?$', re.IGNORECASE)
 
 
-def _authorized_chat_ids() -> set:
-    """Return set of authorized Green-API chatIds from WHATSAPP_NOTIFY_NUMBERS."""
+def _authorized_digits() -> set:
+    """Return set of authorized phone numbers (digits only) from WHATSAPP_NOTIFY_NUMBERS."""
     if not config.WHATSAPP_NOTIFY_NUMBERS:
         return set()
-    return {_format_chat_id(n) for n in config.WHATSAPP_NOTIFY_NUMBERS.split(',') if n.strip()}
+    return {_digits_only(n) for n in config.WHATSAPP_NOTIFY_NUMBERS.split(',') if _digits_only(n)}
 
 
 def _parse_reply_command(text: str):
@@ -189,93 +193,27 @@ def _parse_reply_command(text: str):
     return action, leave_id
 
 
-def _extract_reply_text(body: dict) -> str:
-    """Extract text content from Green-API incoming text or quoted reply message."""
-    msg_data = body.get('messageData') or {}
-    msg_type = msg_data.get('typeMessage')
-    if msg_type == 'textMessage':
-        return (msg_data.get('textMessageData') or {}).get('textMessage', '')
-    if msg_type == 'extendedTextMessage':
-        return (msg_data.get('extendedTextMessageData') or {}).get('text', '')
-    return ''
+def process_whatsapp_reply(sender_chat_id: str, text: str):
+    """Validate sender & command, approve/reject leave, and return confirmation reply text or None."""
+    sender_digits = _digits_only(sender_chat_id.split('@')[0])
+    if sender_digits not in _authorized_digits():
+        return None
 
-
-def _handle_incoming_whatsapp(body: dict) -> None:
-    """Process an incoming WhatsApp message from Green-API and approve/reject leave if authorized."""
-    if body.get('typeWebhook') != 'incomingMessageReceived':
-        return
-
-    sender_chat_id = (body.get('senderData') or {}).get('chatId', '')
-    if sender_chat_id not in _authorized_chat_ids():
-        return
-
-    text = _extract_reply_text(body)
     action, leave_id = _parse_reply_command(text)
     if not action:
-        return
+        return None
 
     leave = models.get_leave_request_by_id(leave_id) if leave_id else models.get_latest_pending_leave_request()
     if not leave:
-        _send_green_api_message(sender_chat_id, "ℹ️ No pending leave requests found.")
-        return
+        return "ℹ️ No pending leave requests found."
 
     if leave['status'] != 'PENDING':
-        _send_green_api_message(
-            sender_chat_id,
-            f"ℹ️ Leave #{leave['id']} for *{leave['employee_name']}* is already *{leave['status']}*."
-        )
-        return
+        return f"ℹ️ Leave #{leave['id']} for *{leave['employee_name']}* is already *{leave['status']}*."
 
     date_fmt = leave['date_of_leave'].strftime('%A, %d %b %Y') if hasattr(leave['date_of_leave'], 'strftime') else str(leave['date_of_leave'])
     if action == 'APPROVE':
         models.approve_leave(leave['id'])
-        reply_msg = f"✅ Leave #{leave['id']} for *{leave['employee_name']}* ({date_fmt}) has been *APPROVED*."
-    else:
-        models.reject_leave(leave['id'])
-        reply_msg = f"❌ Leave #{leave['id']} for *{leave['employee_name']}* ({date_fmt}) has been *REJECTED*."
+        return f"✅ Leave #{leave['id']} for *{leave['employee_name']}* ({date_fmt}) has been *APPROVED*."
 
-    _send_green_api_message(sender_chat_id, reply_msg)
-
-
-def _whatsapp_reply_loop() -> None:
-    """Poll Green-API receiveNotification endpoint for YES/NO replies from Admin or D Mistry."""
-    while True:
-        api_url = config.GREEN_API_URL.rstrip('/')
-        id_instance = config.GREEN_API_ID_INSTANCE
-        api_token = config.GREEN_API_TOKEN
-
-        if not all([api_url, id_instance, api_token, config.WHATSAPP_NOTIFY_NUMBERS]):
-            time_mod.sleep(30)
-            continue
-
-        receive_url = f"{api_url}/waInstance{id_instance}/receiveNotification/{api_token}?receiveTimeout=5"
-        try:
-            with urllib.request.urlopen(receive_url, timeout=15) as resp:
-                raw = resp.read().decode('utf-8')
-            data = json.loads(raw) if raw else None
-            if not data:
-                time_mod.sleep(3)
-                continue
-
-            receipt_id = data.get('receiptId')
-            body = data.get('body') or {}
-            try:
-                _handle_incoming_whatsapp(body)
-            finally:
-                if receipt_id is not None:
-                    del_url = f"{api_url}/waInstance{id_instance}/deleteNotification/{api_token}/{receipt_id}"
-                    del_req = urllib.request.Request(del_url, method='DELETE')
-                    try:
-                        with urllib.request.urlopen(del_req, timeout=10):
-                            pass
-                    except Exception as del_err:
-                        print(f"[WhatsApp Reply] Failed to delete notification {receipt_id}: {del_err}")
-        except Exception as e:
-            print(f"[WhatsApp Reply] Listener error: {e}")
-            time_mod.sleep(10)
-
-
-def start_whatsapp_reply_listener() -> None:
-    """Start the daemon thread that listens for YES/NO WhatsApp replies."""
-    thread = threading.Thread(target=_whatsapp_reply_loop, daemon=True)
-    thread.start()
+    models.reject_leave(leave['id'])
+    return f"❌ Leave #{leave['id']} for *{leave['employee_name']}* ({date_fmt}) has been *REJECTED*."

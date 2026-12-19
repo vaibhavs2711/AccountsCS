@@ -18,6 +18,5 @@ if __name__ == '__main__':
     except Exception as e:
         print(f"Warning: seed check skipped: {e}")
     notifications.start_daily_leave_scheduler()
-    notifications.start_whatsapp_reply_listener()
     print(f"Starting Cityscope Accounts Production Server on http://{host}:{port} with {threads} worker threads...")
     serve(app, host=host, port=port, threads=threads)

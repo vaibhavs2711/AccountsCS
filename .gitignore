@@ -6,3 +6,5 @@ venv/
 *.pem
 *.key
 .last_daily_leave_notify.txt
+whatsapp_bot/node_modules/
+whatsapp_bot/tokens/
