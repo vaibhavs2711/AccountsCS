@@ -177,10 +177,15 @@ _REPLY_PATTERN = re.compile(
 
 
 def _authorized_digits() -> set:
-    """Return set of authorized phone numbers (digits only) from WHATSAPP_NOTIFY_NUMBERS."""
+    """Return set of authorized phone numbers (last 10 digits) from WHATSAPP_NOTIFY_NUMBERS."""
     if not config.WHATSAPP_NOTIFY_NUMBERS:
         return set()
-    return {_digits_only(n) for n in config.WHATSAPP_NOTIFY_NUMBERS.split(',') if _digits_only(n)}
+    result = set()
+    for n in config.WHATSAPP_NOTIFY_NUMBERS.split(','):
+        d = _digits_only(n)
+        if d:
+            result.add(d[-10:] if len(d) >= 10 else d)
+    return result
 
 
 def _parse_reply_command(text: str):
@@ -198,8 +203,10 @@ def _parse_reply_command(text: str):
 
 def process_whatsapp_reply(sender_chat_id: str, text: str):
     """Validate sender & command, approve/reject leave, and return confirmation reply text or None."""
-    sender_digits = _digits_only(sender_chat_id.split('@')[0])
-    if sender_digits not in _authorized_digits():
+    sender_digits = _digits_only(str(sender_chat_id or '').split('@')[0])
+    sender_key = sender_digits[-10:] if len(sender_digits) >= 10 else sender_digits
+    if sender_key not in _authorized_digits():
+        print(f"[WhatsApp Reply] Unauthorized sender ignored: {sender_chat_id}")
         return None
 
     action, leave_id = _parse_reply_command(text)

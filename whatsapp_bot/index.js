@@ -158,6 +158,21 @@ async function startWhatsApp() {
         const text = (msg.body || '').trim();
         if (!text) return;
 
+        let resolvedFrom = msg.from || '';
+        if (!resolvedFrom.endsWith('@c.us')) {
+          try {
+            const lidInfo = await client.getPnLidEntry(resolvedFrom);
+            const pn = lidInfo && lidInfo.phoneNumber;
+            if (pn) {
+              resolvedFrom = typeof pn === 'string' ? pn : (pn._serialized || pn.user || resolvedFrom);
+            }
+          } catch (lidErr) {
+            console.warn('[WPPConnect] LID lookup failed:', lidErr.message || lidErr);
+          }
+        }
+
+        console.log('[WPPConnect] Incoming message:', { rawFrom: msg.from, resolvedFrom, text });
+
         const resp = await fetch(`${FLASK_INTERNAL_URL}/internal/whatsapp-reply`, {
           method: 'POST',
           headers: {
@@ -165,16 +180,16 @@ async function startWhatsApp() {
             'X-WPP-Secret': SECRET,
           },
           body: JSON.stringify({
-            from: msg.from,
+            from: resolvedFrom,
+            raw_from: msg.from,
             text,
           }),
         });
 
-        if (resp.ok) {
-          const data = await resp.json();
-          if (data && data.reply) {
-            await client.sendText(msg.from, data.reply);
-          }
+        const data = await resp.json().catch(() => ({}));
+        console.log('[WPPConnect] Flask reply response:', resp.status, data);
+        if (resp.ok && data && data.reply) {
+          await client.sendText(msg.from, data.reply);
         }
       } catch (err) {
         console.error('[WPPConnect] Error forwarding reply to Flask:', err.message || err);
