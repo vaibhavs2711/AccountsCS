@@ -7,7 +7,11 @@
     "start": "node index.js"
   },
   "dependencies": {
-    "@wppconnect-team/wppconnect": "^1.35.0",
+    "@wppconnect-team/wppconnect": "^2.4.8",
     "express": "^4.21.2"
+  },
+  "overrides": {
+    "rimraf": "^6.1.5",
+    "glob": "^15.0.9"
   }
 }
