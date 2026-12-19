@@ -861,9 +861,9 @@ def admin_reject_leave(id):
 @app.route('/admin/leaves/cancel/<int:id>', methods=['POST'])
 @admin_required
 def admin_cancel_leave(id):
-    """Cancel (delete) a leave request."""
+    """Delete a leave request from the record."""
     models.delete_leave_request(id)
-    session['leave_success'] = 'Leave request cancelled successfully.'
+    session['leave_success'] = 'Leave request deleted from records.'
     ref = request.referrer
     if ref and '/admin/leaves' in ref:
         return redirect(ref)

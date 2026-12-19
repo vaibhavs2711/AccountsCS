@@ -252,6 +252,10 @@
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn-danger-sm">Reject</button>
                             </form>
+                            <form method="POST" action="{{ url_for('admin_cancel_leave', id=lr.id) }}" onsubmit="return confirm('Delete this leave request permanently from the record?');" style="margin:0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.75rem; border-radius: 6px; background-color: #64748b; border-color: #64748b; color:#fff; cursor:pointer;">Delete</button>
+                            </form>
                         </div>
                     </td>
                 </tr>
@@ -313,9 +317,9 @@
                         {% endif %}
                     </td>
                     <td data-label="Action">
-                        <form method="POST" action="{{ url_for('admin_cancel_leave', id=lr.id) }}" onsubmit="return confirm('Are you sure you want to cancel/delete this leave request?');" style="margin:0;">
+                        <form method="POST" action="{{ url_for('admin_cancel_leave', id=lr.id) }}" onsubmit="return confirm('Delete this leave request permanently from the record?');" style="margin:0;">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.75rem; border-radius: 6px; background-color: var(--danger); border-color: var(--danger); color:#fff; cursor:pointer;">Cancel</button>
+                            <button type="submit" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.75rem; border-radius: 6px; background-color: var(--danger); border-color: var(--danger); color:#fff; cursor:pointer;">Delete</button>
                         </form>
                     </td>
                 </tr>
