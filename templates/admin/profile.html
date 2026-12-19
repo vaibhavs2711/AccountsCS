@@ -45,10 +45,6 @@
         <form method="POST" action="{{ url_for('admin_change_password') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
-                <label class="form-label" style="font-size:0.85rem; font-weight:600;">Current Password</label>
-                <input type="password" class="form-control" name="current_password" required placeholder="Enter current password">
-            </div>
-            <div class="mb-3">
                 <label class="form-label" style="font-size:0.85rem; font-weight:600;">New Password</label>
                 <input type="password" class="form-control" name="new_password" required placeholder="Enter new password">
                 <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">Min 8 chars with uppercase, lowercase, number &amp; special char.</div>

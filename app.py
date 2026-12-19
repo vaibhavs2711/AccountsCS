@@ -1605,18 +1605,13 @@ def admin_profile():
 @app.route('/admin/profile/password', methods=['POST'])
 @admin_required
 def admin_change_password():
-    """Allow logged-in admin to change their own password."""
+    """Allow logged-in admin to change their own password directly without current password."""
     user = get_current_user()
-    current_password = request.form.get('current_password', '')
     new_password = request.form.get('new_password', '').strip()
     confirm_password = request.form.get('confirm_password', '').strip()
 
-    if not current_password or not new_password or not confirm_password:
-        session['profile_error'] = 'All password fields are required.'
-        return redirect(url_for('admin_profile'))
-
-    if not verify_password(user['password'], current_password):
-        session['profile_error'] = 'Current password is incorrect.'
+    if not new_password or not confirm_password:
+        session['profile_error'] = 'Please enter and confirm your new password.'
         return redirect(url_for('admin_profile'))
 
     valid, msg = models.validate_password_strength(new_password)
