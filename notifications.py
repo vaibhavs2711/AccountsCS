@@ -170,7 +170,10 @@ def start_daily_leave_scheduler() -> None:
     thread.start()
 
 
-_REPLY_PATTERN = re.compile(r'^(yes|y|approve|approved|no|n|reject|rejected)(?:\s+#?(\d+))?$', re.IGNORECASE)
+_REPLY_PATTERN = re.compile(
+    r'^(yes|y|ok|okay|approve|approved|no|n|reject|rejected)(?:[\s,:#-]*(\d+))?[!.\s]*$',
+    re.IGNORECASE,
+)
 
 
 def _authorized_digits() -> set:
@@ -189,7 +192,7 @@ def _parse_reply_command(text: str):
         return None, None
     word = match.group(1).lower()
     leave_id = int(match.group(2)) if match.group(2) else None
-    action = 'APPROVE' if word in ('yes', 'y', 'approve', 'approved') else 'REJECT'
+    action = 'APPROVE' if word in ('yes', 'y', 'ok', 'okay', 'approve', 'approved') else 'REJECT'
     return action, leave_id
 
 
