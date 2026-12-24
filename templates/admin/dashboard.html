@@ -134,18 +134,36 @@
 </div>
 
 <!-- Interactive Analytics & Charts -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-bottom: 20px;">
-    <div class="card" style="margin-bottom:0;">
-        <div class="card-title" style="font-size:0.92rem;">📈 Monthly Brokerage vs. Payouts</div>
-        <div style="position:relative; height:220px;"><canvas id="monthlyRevenueChart"></canvas></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 22px;">
+    <div class="card" style="margin-bottom:0; padding: 18px 20px;">
+        <div class="card-title" style="font-size:0.9rem; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+            <span style="display:flex; align-items:center; gap:8px; font-weight:700; color:var(--primary);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                Monthly Brokerage vs. Payouts
+            </span>
+            <span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Last 6 Months</span>
+        </div>
+        <div style="position:relative; height:235px;"><canvas id="monthlyRevenueChart"></canvas></div>
     </div>
-    <div class="card" style="margin-bottom:0;">
-        <div class="card-title" style="font-size:0.92rem;">🎯 Deal Status Breakdown</div>
-        <div style="position:relative; height:220px;"><canvas id="dealStatusChart"></canvas></div>
+    <div class="card" style="margin-bottom:0; padding: 18px 20px;">
+        <div class="card-title" style="font-size:0.9rem; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+            <span style="display:flex; align-items:center; gap:8px; font-weight:700; color:var(--primary);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
+                Deal Status Breakdown
+            </span>
+            <span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">All Deals</span>
+        </div>
+        <div style="position:relative; height:235px;"><canvas id="dealStatusChart"></canvas></div>
     </div>
-    <div class="card" style="margin-bottom:0;">
-        <div class="card-title" style="font-size:0.92rem;">🏅 Top Performers (Net Brokerage)</div>
-        <div style="position:relative; height:220px;"><canvas id="topPerformersChart"></canvas></div>
+    <div class="card" style="margin-bottom:0; padding: 18px 20px;">
+        <div class="card-title" style="font-size:0.9rem; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+            <span style="display:flex; align-items:center; gap:8px; font-weight:700; color:var(--primary);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+                Top Performers (Net Brokerage)
+            </span>
+            <span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Leaderboard</span>
+        </div>
+        <div style="position:relative; height:235px;"><canvas id="topPerformersChart"></canvas></div>
     </div>
 </div>
 
@@ -558,17 +576,21 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
 
 <!-- Ask Cityscope Floating Button & Drawer -->
 <button type="button" onclick="openAskCityscope()" class="no-pdf"
-    style="position:fixed; bottom:24px; right:24px; z-index:1040; background:linear-gradient(135deg,#0f172a,#1e293b); color:#d4af37; border:1px solid #d4af37; border-radius:999px; padding:12px 20px; font-weight:700; font-size:0.88rem; box-shadow:0 10px 25px rgba(15,23,42,0.28); cursor:pointer; display:flex; align-items:center; gap:8px;">
-    ✨ Ask Cityscope AI
+    style="position:fixed; bottom:24px; right:24px; z-index:1040; background:linear-gradient(135deg,#0f172a,#1e293b); color:#d4af37; border:1px solid #d4af37; border-radius:999px; padding:11px 20px; font-weight:700; font-size:0.86rem; box-shadow:0 10px 25px rgba(15,23,42,0.28); cursor:pointer; display:flex; align-items:center; gap:8px;">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+    Ask Cityscope AI
 </button>
 
 <div id="askCityscopeDrawer" class="no-pdf" style="display:none; position:fixed; top:0; right:0; width:min(460px, 100vw); height:100vh; background:var(--surface); border-left:1px solid var(--border); box-shadow:-8px 0 30px rgba(0,0,0,0.18); z-index:1060; flex-direction:column;">
     <div style="padding:16px 20px; background:#0f172a; color:#fff; display:flex; justify-content:space-between; align-items:center;">
         <div>
-            <div style="font-weight:700; font-size:1rem; color:#d4af37;">✨ Ask Cityscope</div>
+            <div style="font-weight:700; font-size:1rem; color:#d4af37; display:flex; align-items:center; gap:8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                Ask Cityscope
+            </div>
             <div style="font-size:0.74rem; color:#cbd5e1;">Natural-Language Financial &amp; HR Assistant</div>
         </div>
-        <button type="button" onclick="closeAskCityscope()" style="background:none; border:none; color:#cbd5e1; font-size:1.3rem; cursor:pointer;">✕</button>
+        <button type="button" onclick="closeAskCityscope()" style="background:none; border:none; color:#cbd5e1; font-size:1.2rem; cursor:pointer;">✕</button>
     </div>
     <div style="padding:12px 16px; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; gap:6px; background:var(--bg);">
         <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size:0.72rem;" onclick="askPreset('Who has the highest unsettled advances?')">Unsettled advances</button>
@@ -591,9 +613,19 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
 <script>
 (function initDashboardCharts() {
     if (typeof Chart === 'undefined') return;
+    Chart.defaults.font.family = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+    Chart.defaults.color = '#64748b';
+
     const monthlyData = {{ analytics_monthly | tojson }};
     const statusData = {{ analytics_status | tojson }};
     const topData = {{ analytics_top | tojson }};
+
+    const fmtINR = (v) => '₹' + Math.round(v || 0).toLocaleString('en-IN');
+    const fmtCompact = (v) => {
+        if (v >= 100000) return '₹' + (v / 100000).toFixed(1).replace(/\.0$/, '') + 'L';
+        if (v >= 1000) return '₹' + (v / 1000).toFixed(0) + 'k';
+        return '₹' + v;
+    };
 
     const mCtx = document.getElementById('monthlyRevenueChart');
     if (mCtx) {
@@ -602,26 +634,90 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
             data: {
                 labels: monthlyData.map(d => d.label),
                 datasets: [
-                    { label: 'Net Brokerage', data: monthlyData.map(d => d.net_commission), backgroundColor: '#0f172a', borderRadius: 4 },
-                    { label: 'Emp. Commission', data: monthlyData.map(d => d.employee_commission), backgroundColor: '#d4af37', borderRadius: 4 }
+                    {
+                        label: 'Net Brokerage',
+                        data: monthlyData.map(d => d.net_commission),
+                        backgroundColor: '#0f172a',
+                        borderRadius: 6,
+                        borderSkipped: false,
+                        barPercentage: 0.65,
+                        categoryPercentage: 0.7
+                    },
+                    {
+                        label: 'Emp. Commission',
+                        data: monthlyData.map(d => d.employee_commission),
+                        backgroundColor: '#d4af37',
+                        borderRadius: 6,
+                        borderSkipped: false,
+                        barPercentage: 0.65,
+                        categoryPercentage: 0.7
+                    }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } }
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, padding: 14, font: { size: 11, weight: '600' } } },
+                    tooltip: {
+                        backgroundColor: '#0f172a',
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: (ctx) => ` ${ctx.dataset.label}: ${fmtINR(ctx.parsed.y)}`
+                        }
+                    }
+                },
+                scales: {
+                    x: { grid: { display: false }, border: { display: false } },
+                    y: {
+                        beginAtZero: true,
+                        border: { display: false },
+                        grid: { color: 'rgba(148, 163, 184, 0.16)', drawTicks: false },
+                        ticks: { padding: 8, font: { size: 11 }, callback: (v) => fmtCompact(v) }
+                    }
+                }
+            }
         });
     }
 
     const sCtx = document.getElementById('dealStatusChart');
     if (sCtx) {
-        const doneCnt = (statusData.DONE && statusData.DONE.count) || 0;
-        const partCnt = (statusData.PARTIAL && statusData.PARTIAL.count) || 0;
-        const pendCnt = (statusData.PENDING && statusData.PENDING.count) || 0;
+        const done = statusData.DONE || { count: 0, net: 0 };
+        const part = statusData.PARTIAL || { count: 0, net: 0 };
+        const pend = statusData.PENDING || { count: 0, net: 0 };
         new Chart(sCtx, {
             type: 'doughnut',
             data: {
                 labels: ['Done', 'Partial', 'Pending'],
-                datasets: [{ data: [doneCnt, partCnt, pendCnt], backgroundColor: ['#10b981', '#3b82f6', '#f59e0b'], borderWidth: 0 }]
+                datasets: [{
+                    data: [done.count, part.count, pend.count],
+                    backgroundColor: ['#059669', '#2563eb', '#d97706'],
+                    borderColor: '#ffffff',
+                    borderWidth: 3,
+                    hoverOffset: 6
+                }]
             },
-            options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } }
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 14, font: { size: 11, weight: '600' } } },
+                    tooltip: {
+                        backgroundColor: '#0f172a',
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: (ctx) => {
+                                const nets = [done.net, part.net, pend.net];
+                                return ` ${ctx.label}: ${ctx.parsed} deal(s) (${fmtINR(nets[ctx.dataIndex])})`;
+                            }
+                        }
+                    }
+                }
+            }
         });
     }
 
@@ -631,9 +727,44 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
             type: 'bar',
             data: {
                 labels: topData.map(d => d.name.split(' ')[0]),
-                datasets: [{ label: 'Net Brokerage', data: topData.map(d => d.net_commission), backgroundColor: '#10b981', borderRadius: 4 }]
+                datasets: [{
+                    label: 'Net Brokerage',
+                    data: topData.map(d => d.net_commission),
+                    backgroundColor: '#0f172a',
+                    hoverBackgroundColor: '#d4af37',
+                    borderRadius: 6,
+                    borderSkipped: false,
+                    barThickness: 18
+                }]
             },
-            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#0f172a',
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: (ctx) => {
+                                const item = topData[ctx.dataIndex];
+                                return ` ${fmtINR(ctx.parsed.x)} (${item.deals} deal${item.deals === 1 ? '' : 's'})`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        border: { display: false },
+                        grid: { color: 'rgba(148, 163, 184, 0.16)', drawTicks: false },
+                        ticks: { padding: 6, font: { size: 11 }, callback: (v) => fmtCompact(v) }
+                    },
+                    y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11, weight: '600' } } }
+                }
+            }
         });
     }
 })();

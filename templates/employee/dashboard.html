@@ -282,7 +282,10 @@
     <!-- Interactive Commission & Target Simulator -->
     <div class="card" style="margin-top: 16px;">
         <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <span>🧮 Commission &amp; Target Simulator</span>
+            <span style="display:flex; align-items:center; gap:8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="8" y1="10" x2="16" y2="10"></line><line x1="8" y1="14" x2="12" y2="14"></line></svg>
+                Commission &amp; Target Simulator
+            </span>
             <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">Your Share Rate: {{ ((employee.commission_rate or 0.20) * 100) | round(1) }}%</span>
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
