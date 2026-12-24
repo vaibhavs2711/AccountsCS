@@ -4,8 +4,10 @@ Uses fpdf2 to produce branded, executive-ready PDF statements.
 """
 
 from datetime import datetime
+from pathlib import Path
 from fpdf import FPDF
-from commission import TEAM_CONFIG
+
+LOGO_PATH = Path(__file__).resolve().parent / 'static' / 'images' / 'logo.png'
 
 
 def _fmt_rs(amount: float) -> str:
@@ -43,16 +45,30 @@ def _safe_text(text: str, max_len: int = 60) -> str:
 
 class StatementPDF(FPDF):
     def header(self):
-        self.set_fill_color(15, 23, 42)  # Dark navy #0f172a
-        self.rect(0, 0, 210, 28, 'F')
-        self.set_text_color(212, 175, 55)  # Gold #d4af37
-        self.set_font('Helvetica', 'B', 16)
-        self.set_xy(14, 7)
-        self.cell(0, 8, 'CITYSCOPE ACCOUNTS', ln=True)
-        self.set_text_color(226, 232, 240)
-        self.set_font('Helvetica', '', 9)
-        self.set_x(14)
-        self.cell(0, 5, 'Commission Statement & Payout Summary', ln=True)
+        self.set_fill_color(255, 255, 255)
+        self.rect(0, 0, 210, 26, 'F')
+        if LOGO_PATH.is_file():
+            self.image(str(LOGO_PATH), x=14, y=7, h=11)
+        else:
+            self.set_text_color(15, 23, 42)
+            self.set_font('Helvetica', 'B', 15)
+            self.set_xy(14, 8)
+            self.cell(60, 8, 'CITYSCOPE')
+
+        self.set_text_color(15, 23, 42)
+        self.set_font('Helvetica', 'B', 11)
+        self.set_xy(110, 7)
+        self.cell(86, 6, 'Commission Statement & Payout Summary', align='R', ln=True)
+        self.set_text_color(100, 116, 139)
+        self.set_font('Helvetica', '', 8.5)
+        self.set_x(110)
+        self.cell(86, 5, 'Official Accounts Record', align='R', ln=True)
+
+        # Crisp navy + gold divider line
+        self.set_fill_color(15, 23, 42)
+        self.rect(0, 25, 210, 1.2, 'F')
+        self.set_fill_color(212, 175, 55)
+        self.rect(0, 26.2, 210, 0.8, 'F')
         self.ln(10)
 
     def footer(self):
@@ -76,11 +92,9 @@ def generate_employee_statement_pdf(
     # Employee Metadata Box
     pdf.set_fill_color(248, 250, 252)
     pdf.set_draw_color(226, 232, 240)
-    pdf.rect(14, 34, 182, 28, 'DF')
+    pdf.rect(14, 33, 182, 23, 'DF')
 
-    team_label = TEAM_CONFIG.get(employee.get('team_type') or '', {}).get('label', employee.get('team_type') or 'Employee')
-
-    pdf.set_xy(18, 37)
+    pdf.set_xy(18, 36)
     pdf.set_text_color(15, 23, 42)
     pdf.set_font('Helvetica', 'B', 12)
     pdf.cell(95, 6, _safe_text(employee.get('name', 'Employee'), 40))
@@ -90,14 +104,13 @@ def generate_employee_statement_pdf(
     pdf.set_x(18)
     pdf.set_font('Helvetica', '', 9)
     pdf.set_text_color(71, 85, 105)
-    pdf.cell(95, 6, f"Email: {_safe_text(employee.get('email', '-'), 45)}")
-    pdf.cell(80, 6, f"Team: {team_label}", align='R', ln=True)
+    pdf.cell(95, 5.5, f"Email: {_safe_text(employee.get('email', '-'), 45)}")
+    pdf.cell(80, 5.5, f"Total Deals: {len(transactions)}", align='R', ln=True)
 
     pdf.set_x(18)
-    pdf.cell(95, 6, f"Base Monthly Salary: {_fmt_rs(employee.get('salary', 0))}")
-    pdf.cell(80, 6, f"Total Deals: {len(transactions)}", align='R', ln=True)
+    pdf.cell(95, 5.5, f"Base Monthly Salary: {_fmt_rs(employee.get('salary', 0))}", ln=True)
 
-    pdf.ln(10)
+    pdf.ln(8)
 
     # Summary Metrics
     total_net_comm = sum(float(t.get('net_commission') or 0) for t in transactions)
