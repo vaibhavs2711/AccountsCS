@@ -106,7 +106,7 @@
                     </thead>
                     <tbody>
                         {% for entry in leaderboard_monthly %}
-                        <tr>
+                        <tr data-href="{{ url_for('admin_employee_detail', id=entry.id) }}" onclick="window.location=this.dataset.href" style="cursor: pointer;">
                             <td data-label="Rank">
                                 <strong class="lb-rank {% if loop.index == 1 %}gold{% elif loop.index == 2 %}silver{% elif loop.index == 3 %}bronze{% endif %} {% if loop.index > 3 %}text-muted-custom{% endif %}" style="font-size: 1.1rem; display: inline-block; width: auto;">
                                     #{{ loop.index }}
@@ -159,7 +159,7 @@
                     </thead>
                     <tbody>
                         {% for entry in leaderboard_quarterly %}
-                        <tr>
+                        <tr data-href="{{ url_for('admin_employee_detail', id=entry.id) }}" onclick="window.location=this.dataset.href" style="cursor: pointer;">
                             <td data-label="Rank">
                                 <strong class="lb-rank {% if loop.index == 1 %}gold{% elif loop.index == 2 %}silver{% elif loop.index == 3 %}bronze{% endif %} {% if loop.index > 3 %}text-muted-custom{% endif %}" style="font-size: 1.1rem; display: inline-block; width: auto;">
                                     #{{ loop.index }}
