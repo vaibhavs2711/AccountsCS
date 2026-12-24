@@ -4,62 +4,118 @@
 {% block content %}
 <div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
     <div>
-        <h2 style="margin:0;">Audit Log &amp; Activity Timeline</h2>
+        <h2 style="margin:0; font-weight:800; letter-spacing:-0.02em;">Audit Log &amp; Activity Timeline</h2>
         <p class="text-muted-custom" style="margin:4px 0 0; font-size:0.85rem;">Complete compliance trail of financial, advance, leave, and employee actions.</p>
     </div>
     <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary btn-sm">← Back to Dashboard</a>
 </div>
 
-<div class="card" style="margin-bottom:16px;">
-    <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-        <input type="text" name="q" value="{{ search }}" class="form-control" placeholder="Search actor, summary, or details..." style="max-width:260px; font-size:0.85rem;">
-        <select name="entity" class="form-select" style="max-width:170px; font-size:0.85rem;">
-            <option value="">All Entities</option>
+<!-- Summary Strip -->
+{% set tx_cnt = logs | selectattr('entity_type', 'in', ['transactions', 'transaction']) | list | length %}
+{% set emp_cnt = logs | selectattr('entity_type', 'in', ['employee', 'employees', 'advance']) | list | length %}
+{% set leave_cnt = logs | selectattr('entity_type', 'in', ['leave', 'leaves']) | list | length %}
+<div class="stats-grid" style="margin-bottom:18px;">
+    <div class="stat-card">
+        <div class="stat-value">{{ logs|length }}</div>
+        <div class="stat-label">Recorded Events</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color:#2563eb;">{{ tx_cnt }}</div>
+        <div class="stat-label">Deal &amp; Payout Events</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color:#059669;">{{ emp_cnt }}</div>
+        <div class="stat-label">Employee &amp; Advance Events</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color:#d97706;">{{ leave_cnt }}</div>
+        <div class="stat-label">Leave Events</div>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="card" style="margin-bottom:18px; padding:14px 18px;">
+    <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0;">
+        <div style="position:relative; flex:1; min-width:220px; max-width:340px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" style="position:absolute; left:11px; top:50%; transform:translateY(-50%);"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" name="q" value="{{ search }}" class="form-control form-control-sm" placeholder="Search actor, summary, or details..." style="padding-left:32px; font-size:0.84rem; height:36px;">
+        </div>
+        <select name="entity" class="form-select form-select-sm" style="max-width:190px; font-size:0.84rem; height:36px;">
+            <option value="">All Categories</option>
             <option value="transactions" {% if entity_filter == 'transactions' %}selected{% endif %}>Transactions</option>
             <option value="employee" {% if entity_filter == 'employee' %}selected{% endif %}>Employees</option>
-            <option value="employees" {% if entity_filter == 'employees' %}selected{% endif %}>Employees (Bulk/Add)</option>
+            <option value="employees" {% if entity_filter == 'employees' %}selected{% endif %}>Employees (Add/Manage)</option>
             <option value="advance" {% if entity_filter == 'advance' %}selected{% endif %}>Advances</option>
             <option value="leaves" {% if entity_filter == 'leaves' %}selected{% endif %}>Leaves</option>
         </select>
-        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <button type="submit" class="btn btn-primary btn-sm" style="height:36px; padding:0 16px; font-weight:600;">Apply Filter</button>
         {% if search or entity_filter or action_filter %}
-        <a href="{{ url_for('admin_audit_logs') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        <a href="{{ url_for('admin_audit_logs') }}" class="btn btn-outline-secondary btn-sm" style="height:36px; display:inline-flex; align-items:center;">Reset</a>
         {% endif %}
     </form>
 </div>
 
-<div class="card">
+<!-- Timeline Feed -->
+<div class="card" style="padding:20px 24px;">
     {% if logs|length > 0 %}
-    <div class="table-responsive">
-        <table class="table mb-0" style="font-size:0.85rem;">
-            <thead>
-                <tr>
-                    <th>Timestamp</th>
-                    <th>Actor</th>
-                    <th>Action</th>
-                    <th>Entity</th>
-                    <th>Summary</th>
-                    <th>Details</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for log in logs %}
-                <tr>
-                    <td style="white-space:nowrap; color:var(--text-muted);">{{ log.created_at.strftime('%d %b %Y, %I:%M %p') if log.created_at else '-' }}</td>
-                    <td><strong>{{ log.actor_name }}</strong></td>
-                    <td>
-                        <span class="badge bg-dark" style="font-size:0.72rem; letter-spacing:0.3px;">{{ log.action }}</span>
-                    </td>
-                    <td><span style="text-transform:capitalize;">{{ log.entity_type }}</span>{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
-                    <td>{{ log.summary }}</td>
-                    <td style="color:var(--text-muted); font-size:0.78rem; max-width:260px; word-break:break-word;">{{ log.details or '-' }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <div style="position:relative; padding-left:26px; border-left:2px solid var(--border); display:flex; flex-direction:column; gap:18px;">
+        {% for log in logs %}
+        {% set act_up = (log.action or '')|upper %}
+        {% if 'DELETE' in act_up or 'REJECT' in act_up %}
+            {% set dot_color = '#dc2626' %}
+            {% set badge_bg = '#fee2e2' %}
+            {% set badge_fg = '#b91c1c' %}
+        {% elif 'SETTLE' in act_up or 'PAID' in act_up or 'PAY_' in act_up or 'APPROVE' in act_up %}
+            {% set dot_color = '#059669' %}
+            {% set badge_bg = '#dcfce7' %}
+            {% set badge_fg = '#15803d' %}
+        {% elif 'ADVANCE' in act_up %}
+            {% set dot_color = '#d97706' %}
+            {% set badge_bg = '#fef3c7' %}
+            {% set badge_fg = '#92400e' %}
+        {% else %}
+            {% set dot_color = '#2563eb' %}
+            {% set badge_bg = '#dbeafe' %}
+            {% set badge_fg = '#1d4ed8' %}
+        {% endif %}
+        {% set clean_action = log.action.replace('ADMIN_', '').replace('EMPLOYEE_', '').replace('_', ' ').title() %}
+
+        <div style="position:relative; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px 16px;">
+            <span style="position:absolute; left:-33px; top:16px; width:12px; height:12px; border-radius:50%; background:{{ dot_color }}; border:2px solid var(--surface); box-shadow:0 0 0 2px var(--border);"></span>
+
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span style="width:24px; height:24px; border-radius:50%; background:#0f172a; color:#d4af37; font-size:0.72rem; font-weight:700; display:inline-flex; align-items:center; justify-content:center;">
+                        {{ (log.actor_name or 'S')[0]|upper }}
+                    </span>
+                    <strong style="font-size:0.86rem; color:var(--primary);">{{ log.actor_name }}</strong>
+                    <span style="font-size:0.72rem; font-weight:700; padding:2px 9px; border-radius:999px; background:{{ badge_bg }}; color:{{ badge_fg }};">
+                        {{ clean_action }}
+                    </span>
+                    <span style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">
+                        {% if log.entity_type == 'employee' and log.entity_id %}
+                            <a href="{{ url_for('admin_employee_detail', id=log.entity_id) }}" style="color:var(--accent); text-decoration:none;">Employee #{{ log.entity_id }} ↗</a>
+                        {% else %}
+                            {{ log.entity_type|capitalize }}{% if log.entity_id %} #{{ log.entity_id }}{% endif %}
+                        {% endif %}
+                    </span>
+                </div>
+                <span style="font-size:0.75rem; color:var(--text-muted); white-space:nowrap;">
+                    {{ log.created_at.strftime('%d %b %Y, %I:%M %p') if log.created_at else '-' }}
+                </span>
+            </div>
+
+            <div style="font-size:0.86rem; color:var(--text); font-weight:500;">{{ log.summary }}</div>
+            {% if log.details %}
+            <div style="margin-top:6px; font-size:0.76rem; color:var(--text-muted); background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:4px 10px; display:inline-block; max-width:100%; word-break:break-word;">
+                {{ log.details }}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
     </div>
     {% else %}
-    <div style="text-align:center; padding:28px; color:var(--text-muted); font-size:0.88rem;">
+    <div style="text-align:center; padding:32px; color:var(--text-muted); font-size:0.88rem;">
         No audit events recorded yet. Any transaction, advance, leave, or employee update will appear here automatically.
     </div>
     {% endif %}

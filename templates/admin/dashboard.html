@@ -627,8 +627,17 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
         return '₹' + v;
     };
 
+    // 1. Monthly Brokerage vs Payouts (Fintech Column + Trendline)
     const mCtx = document.getElementById('monthlyRevenueChart');
     if (mCtx) {
+        const ctx2d = mCtx.getContext('2d');
+        const navyGrad = ctx2d.createLinearGradient(0, 0, 0, 220);
+        navyGrad.addColorStop(0, '#0f172a');
+        navyGrad.addColorStop(1, '#334155');
+        const goldGrad = ctx2d.createLinearGradient(0, 0, 0, 220);
+        goldGrad.addColorStop(0, '#eab308');
+        goldGrad.addColorStop(1, '#ca8a04');
+
         new Chart(mCtx, {
             type: 'bar',
             data: {
@@ -637,20 +646,35 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
                     {
                         label: 'Net Brokerage',
                         data: monthlyData.map(d => d.net_commission),
-                        backgroundColor: '#0f172a',
-                        borderRadius: 6,
-                        borderSkipped: false,
-                        barPercentage: 0.65,
-                        categoryPercentage: 0.7
+                        backgroundColor: navyGrad,
+                        borderRadius: { topLeft: 5, topRight: 5, bottomLeft: 0, bottomRight: 0 },
+                        borderSkipped: 'bottom',
+                        barPercentage: 0.72,
+                        categoryPercentage: 0.68,
+                        order: 2
                     },
                     {
                         label: 'Emp. Commission',
                         data: monthlyData.map(d => d.employee_commission),
-                        backgroundColor: '#d4af37',
-                        borderRadius: 6,
-                        borderSkipped: false,
-                        barPercentage: 0.65,
-                        categoryPercentage: 0.7
+                        backgroundColor: goldGrad,
+                        borderRadius: { topLeft: 5, topRight: 5, bottomLeft: 0, bottomRight: 0 },
+                        borderSkipped: 'bottom',
+                        barPercentage: 0.72,
+                        categoryPercentage: 0.68,
+                        order: 2
+                    },
+                    {
+                        type: 'line',
+                        label: 'Trend',
+                        data: monthlyData.map(d => d.net_commission),
+                        borderColor: '#2563eb',
+                        backgroundColor: '#2563eb',
+                        borderWidth: 2,
+                        borderDash: [4, 4],
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                        tension: 0.35,
+                        order: 1
                     }
                 ]
             },
@@ -659,50 +683,85 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
                 maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, padding: 14, font: { size: 11, weight: '600' } } },
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            filter: (item) => item.text !== 'Trend',
+                            usePointStyle: true,
+                            pointStyle: 'rectRounded',
+                            boxWidth: 10,
+                            padding: 14,
+                            font: { size: 11, weight: '600' }
+                        }
+                    },
                     tooltip: {
                         backgroundColor: '#0f172a',
+                        titleFont: { size: 12, weight: '700' },
+                        bodyFont: { size: 11 },
                         padding: 10,
                         cornerRadius: 8,
                         callbacks: {
-                            label: (ctx) => ` ${ctx.dataset.label}: ${fmtINR(ctx.parsed.y)}`
+                            label: (ctx) => ctx.dataset.label === 'Trend' ? null : ` ${ctx.dataset.label}: ${fmtINR(ctx.parsed.y)}`
                         }
                     }
                 },
                 scales: {
-                    x: { grid: { display: false }, border: { display: false } },
+                    x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11, weight: '600' } } },
                     y: {
                         beginAtZero: true,
                         border: { display: false },
-                        grid: { color: 'rgba(148, 163, 184, 0.16)', drawTicks: false },
-                        ticks: { padding: 8, font: { size: 11 }, callback: (v) => fmtCompact(v) }
+                        grid: { color: 'rgba(148, 163, 184, 0.14)', drawTicks: false },
+                        ticks: { padding: 8, maxTicksLimit: 5, font: { size: 11 }, callback: (v) => fmtCompact(v) }
                     }
                 }
             }
         });
     }
 
+    // 2. Deal Status Breakdown (Donut with Center KPI)
     const sCtx = document.getElementById('dealStatusChart');
     if (sCtx) {
         const done = statusData.DONE || { count: 0, net: 0 };
         const part = statusData.PARTIAL || { count: 0, net: 0 };
         const pend = statusData.PENDING || { count: 0, net: 0 };
+        const totalDeals = done.count + part.count + pend.count;
+
+        const centerTextPlugin = {
+            id: 'centerText',
+            afterDraw(chart) {
+                const { ctx, chartArea: { left, right, top, bottom } } = chart;
+                const cx = (left + right) / 2;
+                const cy = (top + bottom) / 2;
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '700 22px Inter, sans-serif';
+                ctx.fillText(String(totalDeals), cx, cy - 8);
+                ctx.fillStyle = '#64748b';
+                ctx.font = '600 11px Inter, sans-serif';
+                ctx.fillText('Total Deals', cx, cy + 12);
+                ctx.restore();
+            }
+        };
+
         new Chart(sCtx, {
             type: 'doughnut',
+            plugins: [centerTextPlugin],
             data: {
-                labels: ['Done', 'Partial', 'Pending'],
+                labels: [`Done (${done.count})`, `Partial (${part.count})`, `Pending (${pend.count})`],
                 datasets: [{
                     data: [done.count, part.count, pend.count],
                     backgroundColor: ['#059669', '#2563eb', '#d97706'],
                     borderColor: '#ffffff',
                     borderWidth: 3,
-                    hoverOffset: 6
+                    hoverOffset: 5
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                cutout: '68%',
+                cutout: '72%',
                 plugins: {
                     legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 14, font: { size: 11, weight: '600' } } },
                     tooltip: {
@@ -712,7 +771,8 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
                         callbacks: {
                             label: (ctx) => {
                                 const nets = [done.net, part.net, pend.net];
-                                return ` ${ctx.label}: ${ctx.parsed} deal(s) (${fmtINR(nets[ctx.dataIndex])})`;
+                                const pct = totalDeals ? Math.round((ctx.parsed / totalDeals) * 100) : 0;
+                                return ` ${ctx.parsed} deals (${pct}%) — ${fmtINR(nets[ctx.dataIndex])}`;
                             }
                         }
                     }
@@ -721,24 +781,46 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
         });
     }
 
+    // 3. Top Performers (Ranked Horizontal Bars with End-of-Bar Value Labels)
     const tCtx = document.getElementById('topPerformersChart');
     if (tCtx) {
+        const barColors = topData.map((_, i) => i === 0 ? '#d4af37' : (i < 3 ? '#0f172a' : '#64748b'));
+        const valueLabelPlugin = {
+            id: 'barValueLabels',
+            afterDatasetsDraw(chart) {
+                const { ctx } = chart;
+                const meta = chart.getDatasetMeta(0);
+                ctx.save();
+                ctx.font = '600 11px Inter, sans-serif';
+                ctx.fillStyle = '#334155';
+                ctx.textBaseline = 'middle';
+                meta.data.forEach((bar, i) => {
+                    const val = topData[i]?.net_commission || 0;
+                    if (val > 0) {
+                        ctx.fillText(fmtCompact(val), bar.x + 6, bar.y);
+                    }
+                });
+                ctx.restore();
+            }
+        };
+
         new Chart(tCtx, {
             type: 'bar',
+            plugins: [valueLabelPlugin],
             data: {
                 labels: topData.map(d => d.name.split(' ')[0]),
                 datasets: [{
                     label: 'Net Brokerage',
                     data: topData.map(d => d.net_commission),
-                    backgroundColor: '#0f172a',
-                    hoverBackgroundColor: '#d4af37',
-                    borderRadius: 6,
-                    borderSkipped: false,
-                    barThickness: 18
+                    backgroundColor: barColors,
+                    borderRadius: { topRight: 4, bottomRight: 4, topLeft: 0, bottomLeft: 0 },
+                    borderSkipped: 'left',
+                    barThickness: 16
                 }]
             },
             options: {
                 indexAxis: 'y',
+                layout: { padding: { right: 42 } },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
@@ -759,10 +841,10 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
                     x: {
                         beginAtZero: true,
                         border: { display: false },
-                        grid: { color: 'rgba(148, 163, 184, 0.16)', drawTicks: false },
-                        ticks: { padding: 6, font: { size: 11 }, callback: (v) => fmtCompact(v) }
+                        grid: { color: 'rgba(148, 163, 184, 0.14)', drawTicks: false },
+                        ticks: { padding: 6, maxTicksLimit: 5, font: { size: 11 }, callback: (v) => fmtCompact(v) }
                     },
-                    y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11, weight: '600' } } }
+                    y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11, weight: '600' }, color: '#1e293b' } }
                 }
             }
         });
