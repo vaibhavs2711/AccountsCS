@@ -14,7 +14,7 @@
 {% set tx_cnt = logs | selectattr('entity_type', 'in', ['transactions', 'transaction']) | list | length %}
 {% set emp_cnt = logs | selectattr('entity_type', 'in', ['employee', 'employees', 'advance']) | list | length %}
 {% set leave_cnt = logs | selectattr('entity_type', 'in', ['leave', 'leaves']) | list | length %}
-<div class="stats-grid" style="margin-bottom:18px;">
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:16px; margin-bottom:18px;">
     <div class="stat-card">
         <div class="stat-value">{{ logs|length }}</div>
         <div class="stat-label">Recorded Events</div>
