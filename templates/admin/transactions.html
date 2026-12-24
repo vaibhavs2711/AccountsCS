@@ -475,7 +475,6 @@
             <button type="button" class="btn btn-sm btn-outline-warning tx-pill" onclick="setStatusPill(this, 'PENDING')">Pending</button>
             <button type="button" class="btn btn-sm btn-outline-primary tx-pill" onclick="setStatusPill(this, 'PARTIAL')">Partial</button>
             <button type="button" class="btn btn-sm btn-outline-success tx-pill" onclick="setStatusPill(this, 'DONE')">Done</button>
-            <button type="button" class="btn btn-sm btn-outline-danger tx-pill" onclick="setStatusPill(this, 'FLAGGED')">⚠ Flagged ({{ flagged_map|length }})</button>
         </div>
 
         <form id="bulkActionForm" method="POST" action="{{ url_for('admin_transactions_bulk') }}" style="display:none; align-items:center; gap:8px; margin:0; background:var(--bg); padding:6px 12px; border-radius:8px; border:1px solid var(--border);">
@@ -512,16 +511,12 @@
             </thead>
             <tbody>
                 {% for t in transactions %}
-                {% set tx_alerts = flagged_map.get(t.id, []) %}
-                <tr data-status="{{ t.payment_status }}" data-flagged="{{ '1' if tx_alerts else '0' }}">
+                <tr data-status="{{ t.payment_status }}">
                     <td class="no-pdf"><input type="checkbox" class="tx-row-cb" value="{{ t.id }}" onchange="updateBulkSelection()"></td>
                     <td data-label="Date" style="color:var(--text-muted); white-space: nowrap;">{{ t.transaction_date.strftime('%d %b %Y') if t.transaction_date else '—' }}</td>
                     <td data-label="Property">
                         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                             <strong style="color:var(--primary); font-size:0.8rem; word-break: break-word;">{{ t.property_name }}</strong>
-                            {% if tx_alerts %}
-                            <span class="badge bg-danger" style="font-size:0.65rem;" title="{{ tx_alerts | join(' | ') }}">⚠ Anomaly</span>
-                            {% endif %}
                         </div>
                         {% if t.basic_price %}
                         <div style="font-size: 0.72rem; color: var(--text-muted);">Val: {{ format_inr(t.basic_price) }}</div>

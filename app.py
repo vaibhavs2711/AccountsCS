@@ -215,8 +215,7 @@ def admin_dashboard():
     # Recent transactions this month (up to 10)
     recent_transactions = models.get_transactions_by_month(month, year)[:10]
 
-    # Analytics & AI Anomalies
-    anomalies = ai_assistant.detect_anomalies()
+    # Analytics
     monthly_raw = models.get_monthly_analytics(6)
     analytics_monthly = [
         {
@@ -254,7 +253,6 @@ def admin_dashboard():
         pending_leaves=pending_leaves,
         leaderboard=leaderboard,
         recent_transactions=recent_transactions,
-        anomalies=anomalies,
         analytics_monthly=analytics_monthly,
         analytics_status=analytics_status,
         analytics_top=analytics_top,
@@ -465,7 +463,6 @@ def admin_transactions():
         sel_emp=sel_emp,
         selected_employee=selected_employee,
         summary_stats=summary_stats,
-        flagged_map=ai_assistant.get_flagged_transaction_map(),
     )
 
 
