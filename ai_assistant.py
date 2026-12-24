@@ -5,6 +5,7 @@ Supports optional Gemini/OpenAI NL-to-SQL with a built-in zero-config fallback e
 
 import json
 import re
+import difflib
 import urllib.request
 import urllib.error
 from datetime import datetime, date
@@ -190,16 +191,53 @@ def _fmt_money_cols(rows: list, money_cols: set) -> list:
     return out
 
 
-def _builtin_nl_engine(question: str) -> dict:
-    q = (question or "").strip().lower()
-    now = datetime.now()
-    cur_month, cur_year = now.month, now.year
-    cur_quarter = get_quarter(cur_month)
-    period_sql, period_params, period_label = _extract_period_filter(q, now)
+DOMAIN_VOCAB = [
+    'leave', 'leaves', 'absent', 'holiday', 'today', 'pending', 'approved', 'rejected',
+    'advance', 'advances', 'loan', 'unsettled', 'settled', 'salary', 'commission', 'commissions',
+    'unpaid', 'paid', 'payout', 'payouts', 'brokerage', 'revenue', 'business', 'deals', 'deal',
+    'transaction', 'transactions', 'property', 'properties', 'buyer', 'seller', 'broker', 'gst',
+    'employee', 'employees', 'staff', 'team', 'core', 'normal', 'rent', 'target', 'quota',
+    'achievement', 'leaderboard', 'ranking', 'performer', 'performers', 'top', 'best', 'highest',
+    'most', 'least', 'lowest', 'bottom', 'worst', 'minimum', 'zero', 'monthly', 'quarter',
+    'recent', 'latest', 'newest', 'audit', 'activity', 'history', 'logs', 'anomaly', 'anomalies',
+    'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+    'september', 'october', 'november', 'december', 'month', 'this', 'last', 'calculate', 'formula',
+]
 
+
+def _normalize_question(raw_q: str, employee_names: list = None) -> str:
+    """Fix common typos and grammar variations using difflib fuzzy matching."""
+    q = (raw_q or "").strip().lower()
+    vocab = list(DOMAIN_VOCAB)
+    if employee_names:
+        for nm in employee_names:
+            first = nm.strip().lower().split()[0]
+            if len(first) >= 4 and first not in ('test', 'admin', 'user', 'demo'):
+                vocab.append(first)
+    vocab_set = set(vocab)
+
+    def _fix_tok(match):
+        tok = match.group(0)
+        if tok in vocab_set or len(tok) < 4 or tok.startswith('csid-'):
+            return tok
+        hit = difflib.get_close_matches(tok, vocab, n=1, cutoff=0.76)
+        return hit[0] if hit else tok
+
+    return re.sub(r'[a-z0-9\-]+', _fix_tok, q)
+
+
+def _builtin_nl_engine(question: str) -> dict:
     db = models.get_db()
     try:
         with db.cursor() as cur:
+            cur.execute("SELECT id, name, team_type, salary, target_multiplier, commission_rate FROM users WHERE role = 'EMPLOYEE'")
+            employees = cur.fetchall() or []
+            q = _normalize_question(question, [e['name'] for e in employees])
+            now = datetime.now()
+            cur_month, cur_year = now.month, now.year
+            cur_quarter = get_quarter(cur_month)
+            period_sql, period_params, period_label = _extract_period_filter(q, now)
+
             # 0. Specific Property ID lookup (CSID-...)
             csid_match = re.search(r'\b(csid-[a-z0-9\-]+)\b', q, re.IGNORECASE)
             if csid_match:
@@ -237,8 +275,6 @@ def _builtin_nl_engine(question: str) -> dict:
                 return {"answer": f"No transaction found with Property ID **{pid}**.", "kpis": [], "rows": [], "columns": [], "mode": "builtin"}
 
             # 1. Check if question mentions a specific employee by name (avoid generic words like 'test')
-            cur.execute("SELECT id, name, team_type, salary, target_multiplier, commission_rate FROM users WHERE role = 'EMPLOYEE'")
-            employees = cur.fetchall() or []
             matched_emp = None
             for emp in employees:
                 full_l = emp['name'].strip().lower()
