@@ -308,7 +308,10 @@ def broadcast_monthly_statements(month: int = None, year: int = None) -> dict:
     lines = [f"📄 *Monthly Commission Statements — {period_label}*\n"]
     sent_count = 0
     for emp in employees:
-        txs = models.get_transactions_by_employee_month(emp['id'], m, y)
+        txs = [
+            t for t in models.get_transactions_by_employee(emp['id'])
+            if t.get('month') == m and t.get('year') == y
+        ]
         advances = models.get_advances_by_employee(emp['id'])
         total_net = sum(float(t.get('net_commission') or 0) for t in txs)
         total_emp = sum(float(t.get('employee_commission') or 0) for t in txs)
