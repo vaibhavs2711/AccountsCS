@@ -1367,24 +1367,45 @@ def get_audit_logs(action_filter: str = '', entity_filter: str = '',
 
 # ============================= ANALYTICS =================================
 
-def get_monthly_analytics(months_back: int = 6):
+def _analytics_period_clause(timeline: str):
+    """Return (where_sql, params, months_limit, label) for dashboard chart timeline."""
+    from datetime import datetime
+    from commission import get_quarter, get_fy_year, get_quarter_months, MONTH_NAMES
+    now = datetime.now()
+    t = (timeline or '6m').lower()
+    if t == 'this_month':
+        return "t.month = %s AND t.year = %s", (now.month, now.year), 1, f"{MONTH_NAMES[now.month]} {now.year}"
+    if t == '3m':
+        return "", (), 3, "Last 3 Months"
+    if t == 'this_quarter':
+        q = get_quarter(now.month)
+        return "t.quarter = %s AND t.year = %s", (q, now.year), 3, f"Q{q} {now.year}"
+    if t == 'this_fy':
+        fy = get_fy_year(now.month, now.year)
+        return "((t.year = %s AND t.month >= 4) OR (t.year = %s AND t.month <= 3))", (fy, fy + 1), 12, f"FY {fy}-{str(fy+1)[-2:]}"
+    if t == 'all':
+        return "", (), 24, "All Time"
+    return "", (), 6, "Last 6 Months"
+
+
+def get_monthly_analytics(months_back: int = 6, timeline: str = None):
     """Return monthly net_commission, employee_commission, and deal counts for charts."""
+    where_sql, params, limit_m, _ = _analytics_period_clause(timeline) if timeline else ("", (), months_back, "")
+    where_clause = f"WHERE {where_sql}" if where_sql else ""
     db = get_db()
     try:
         with db.cursor() as cur:
             cur.execute(
-                """SELECT year, month,
+                f"""SELECT t.year, t.month,
                           COUNT(*) AS deal_count,
-                          COALESCE(SUM(net_commission), 0) AS total_net,
-                          COALESCE(SUM(employee_commission), 0) AS total_emp_comm,
-                          COALESCE(SUM(CASE WHEN payment_status = 'DONE' THEN 1 ELSE 0 END), 0) AS done_count,
-                          COALESCE(SUM(CASE WHEN payment_status = 'PARTIAL' THEN 1 ELSE 0 END), 0) AS partial_count,
-                          COALESCE(SUM(CASE WHEN payment_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pending_count
-                   FROM transactions
-                   GROUP BY year, month
-                   ORDER BY year DESC, month DESC
+                          COALESCE(SUM(t.net_commission), 0) AS total_net,
+                          COALESCE(SUM(t.employee_commission), 0) AS total_emp_comm
+                   FROM transactions t
+                   {where_clause}
+                   GROUP BY t.year, t.month
+                   ORDER BY t.year DESC, t.month DESC
                    LIMIT %s""",
-                (int(months_back),)
+                params + (int(limit_m),),
             )
             rows = cur.fetchall()
             return list(reversed(rows))
@@ -1392,41 +1413,53 @@ def get_monthly_analytics(months_back: int = 6):
         db.close()
 
 
-def get_deal_status_breakdown():
+def get_deal_status_breakdown(timeline: str = None):
     """Return counts and sums grouped by payment_status."""
+    where_sql, params, limit_m, _ = _analytics_period_clause(timeline) if timeline else ("", (), 6, "")
+    if timeline in ('3m', '6m') and not where_sql:
+        where_sql = "t.transaction_date >= DATE_SUB(CURDATE(), INTERVAL %s MONTH)"
+        params = (limit_m,)
+    where_clause = f"WHERE {where_sql}" if where_sql else ""
     db = get_db()
     try:
         with db.cursor() as cur:
             cur.execute(
-                """SELECT payment_status,
+                f"""SELECT t.payment_status,
                           COUNT(*) AS cnt,
-                          COALESCE(SUM(net_commission), 0) AS total_net
-                   FROM transactions
-                   GROUP BY payment_status"""
+                          COALESCE(SUM(t.net_commission), 0) AS total_net
+                   FROM transactions t
+                   {where_clause}
+                   GROUP BY t.payment_status""",
+                params,
             )
             return cur.fetchall()
     finally:
         db.close()
 
 
-def get_top_performers_chart(limit: int = 6):
+def get_top_performers_chart(limit: int = 6, timeline: str = None):
     """Return top employees by total net commission."""
+    where_sql, params, limit_m, _ = _analytics_period_clause(timeline) if timeline else ("", (), 6, "")
+    if timeline in ('3m', '6m') and not where_sql:
+        where_sql = "t.transaction_date >= DATE_SUB(CURDATE(), INTERVAL %s MONTH)"
+        params = (limit_m,)
+    join_extra = f" AND {where_sql}" if where_sql else ""
     db = get_db()
     try:
         with db.cursor() as cur:
             cur.execute(
-                """SELECT u.id, u.name,
+                f"""SELECT u.id, u.name,
                           COUNT(t.id) AS deal_count,
                           COALESCE(SUM(t.net_commission), 0) AS total_net,
                           COALESCE(SUM(t.employee_commission), 0) AS total_emp_comm
                    FROM users u
-                   LEFT JOIN transactions t ON t.employee_id = u.id
+                   LEFT JOIN transactions t ON t.employee_id = u.id{join_extra}
                    WHERE u.role = 'EMPLOYEE' AND u.is_active = 1
                      AND (u.team_type IS NULL OR u.team_type != 'ADMIN_STAFF')
                    GROUP BY u.id, u.name
                    ORDER BY total_net DESC
                    LIMIT %s""",
-                (int(limit),)
+                params + (int(limit),),
             )
             return cur.fetchall()
     finally:

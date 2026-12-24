@@ -133,7 +133,18 @@
     </div>
 </div>
 
-<!-- Interactive Analytics & Charts -->
+<!-- Interactive Analytics & Charts + Timeline Filter -->
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+    <div style="font-size:0.95rem; font-weight:700; color:var(--primary);">Performance Analytics</div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--border); padding:4px; border-radius:8px;">
+        <button type="button" class="btn btn-sm chart-range-btn" data-range="this_month" onclick="loadChartRange('this_month', this)" style="font-size:0.76rem; font-weight:600; border:none; padding:4px 10px; border-radius:6px; background:transparent; color:var(--text-muted);">This Month</button>
+        <button type="button" class="btn btn-sm chart-range-btn" data-range="3m" onclick="loadChartRange('3m', this)" style="font-size:0.76rem; font-weight:600; border:none; padding:4px 10px; border-radius:6px; background:transparent; color:var(--text-muted);">3M</button>
+        <button type="button" class="btn btn-sm chart-range-btn active" data-range="6m" onclick="loadChartRange('6m', this)" style="font-size:0.76rem; font-weight:600; border:none; padding:4px 10px; border-radius:6px; background:#0f172a; color:#fff;">6M</button>
+        <button type="button" class="btn btn-sm chart-range-btn" data-range="this_quarter" onclick="loadChartRange('this_quarter', this)" style="font-size:0.76rem; font-weight:600; border:none; padding:4px 10px; border-radius:6px; background:transparent; color:var(--text-muted);">This Quarter</button>
+        <button type="button" class="btn btn-sm chart-range-btn" data-range="this_fy" onclick="loadChartRange('this_fy', this)" style="font-size:0.76rem; font-weight:600; border:none; padding:4px 10px; border-radius:6px; background:transparent; color:var(--text-muted);">This FY</button>
+        <button type="button" class="btn btn-sm chart-range-btn" data-range="all" onclick="loadChartRange('all', this)" style="font-size:0.76rem; font-weight:600; border:none; padding:4px 10px; border-radius:6px; background:transparent; color:var(--text-muted);">All Time</button>
+    </div>
+</div>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 22px;">
     <div class="card" style="margin-bottom:0; padding: 18px 20px;">
         <div class="card-title" style="font-size:0.9rem; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border);">
@@ -141,7 +152,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
                 Monthly Brokerage vs. Payouts
             </span>
-            <span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Last 6 Months</span>
+            <span class="chart-period-badge" style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Last 6 Months</span>
         </div>
         <div style="position:relative; height:235px;"><canvas id="monthlyRevenueChart"></canvas></div>
     </div>
@@ -151,7 +162,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
                 Deal Status Breakdown
             </span>
-            <span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">All Deals</span>
+            <span class="chart-period-badge" style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Last 6 Months</span>
         </div>
         <div style="position:relative; height:235px;"><canvas id="dealStatusChart"></canvas></div>
     </div>
@@ -161,7 +172,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
                 Top Performers (Net Brokerage)
             </span>
-            <span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Leaderboard</span>
+            <span class="chart-period-badge" style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Last 6 Months</span>
         </div>
         <div style="position:relative; height:235px;"><canvas id="topPerformersChart"></canvas></div>
     </div>
@@ -611,14 +622,20 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
-(function initDashboardCharts() {
+let monthlyChartInst = null, statusChartInst = null, topChartInst = null;
+let currentTopData = {{ analytics_top | tojson }};
+let currentStatusData = {{ analytics_status | tojson }};
+
+function renderDashboardCharts(monthlyData, statusData, topData) {
     if (typeof Chart === 'undefined') return;
     Chart.defaults.font.family = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     Chart.defaults.color = '#64748b';
+    currentTopData = topData;
+    currentStatusData = statusData;
 
-    const monthlyData = {{ analytics_monthly | tojson }};
-    const statusData = {{ analytics_status | tojson }};
-    const topData = {{ analytics_top | tojson }};
+    if (monthlyChartInst) monthlyChartInst.destroy();
+    if (statusChartInst) statusChartInst.destroy();
+    if (topChartInst) topChartInst.destroy();
 
     const fmtINR = (v) => '₹' + Math.round(v || 0).toLocaleString('en-IN');
     const fmtCompact = (v) => {
@@ -627,7 +644,6 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
         return '₹' + v;
     };
 
-    // 1. Monthly Brokerage vs Payouts (Fintech Column + Trendline)
     const mCtx = document.getElementById('monthlyRevenueChart');
     if (mCtx) {
         const ctx2d = mCtx.getContext('2d');
@@ -638,218 +654,127 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
         goldGrad.addColorStop(0, '#eab308');
         goldGrad.addColorStop(1, '#ca8a04');
 
-        new Chart(mCtx, {
+        monthlyChartInst = new Chart(mCtx, {
             type: 'bar',
             data: {
                 labels: monthlyData.map(d => d.label),
                 datasets: [
-                    {
-                        label: 'Net Brokerage',
-                        data: monthlyData.map(d => d.net_commission),
-                        backgroundColor: navyGrad,
-                        borderRadius: { topLeft: 5, topRight: 5, bottomLeft: 0, bottomRight: 0 },
-                        borderSkipped: 'bottom',
-                        barPercentage: 0.72,
-                        categoryPercentage: 0.68,
-                        order: 2
-                    },
-                    {
-                        label: 'Emp. Commission',
-                        data: monthlyData.map(d => d.employee_commission),
-                        backgroundColor: goldGrad,
-                        borderRadius: { topLeft: 5, topRight: 5, bottomLeft: 0, bottomRight: 0 },
-                        borderSkipped: 'bottom',
-                        barPercentage: 0.72,
-                        categoryPercentage: 0.68,
-                        order: 2
-                    },
-                    {
-                        type: 'line',
-                        label: 'Trend',
-                        data: monthlyData.map(d => d.net_commission),
-                        borderColor: '#2563eb',
-                        backgroundColor: '#2563eb',
-                        borderWidth: 2,
-                        borderDash: [4, 4],
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
-                        tension: 0.35,
-                        order: 1
-                    }
+                    { label: 'Net Brokerage', data: monthlyData.map(d => d.net_commission), backgroundColor: navyGrad, borderRadius: { topLeft: 5, topRight: 5, bottomLeft: 0, bottomRight: 0 }, borderSkipped: 'bottom', barPercentage: 0.72, categoryPercentage: 0.68, order: 2 },
+                    { label: 'Emp. Commission', data: monthlyData.map(d => d.employee_commission), backgroundColor: goldGrad, borderRadius: { topLeft: 5, topRight: 5, bottomLeft: 0, bottomRight: 0 }, borderSkipped: 'bottom', barPercentage: 0.72, categoryPercentage: 0.68, order: 2 },
+                    { type: 'line', label: 'Trend', data: monthlyData.map(d => d.net_commission), borderColor: '#2563eb', backgroundColor: '#2563eb', borderWidth: 2, borderDash: [4, 4], pointRadius: 3, pointHoverRadius: 5, tension: 0.35, order: 1 }
                 ]
             },
             options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { mode: 'index', intersect: false },
+                responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            filter: (item) => item.text !== 'Trend',
-                            usePointStyle: true,
-                            pointStyle: 'rectRounded',
-                            boxWidth: 10,
-                            padding: 14,
-                            font: { size: 11, weight: '600' }
-                        }
-                    },
-                    tooltip: {
-                        backgroundColor: '#0f172a',
-                        titleFont: { size: 12, weight: '700' },
-                        bodyFont: { size: 11 },
-                        padding: 10,
-                        cornerRadius: 8,
-                        callbacks: {
-                            label: (ctx) => ctx.dataset.label === 'Trend' ? null : ` ${ctx.dataset.label}: ${fmtINR(ctx.parsed.y)}`
-                        }
-                    }
+                    legend: { position: 'bottom', labels: { filter: (item) => item.text !== 'Trend', usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, padding: 14, font: { size: 11, weight: '600' } } },
+                    tooltip: { backgroundColor: '#0f172a', titleFont: { size: 12, weight: '700' }, bodyFont: { size: 11 }, padding: 10, cornerRadius: 8, callbacks: { label: (ctx) => ctx.dataset.label === 'Trend' ? null : ` ${ctx.dataset.label}: ${fmtINR(ctx.parsed.y)}` } }
                 },
                 scales: {
                     x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11, weight: '600' } } },
-                    y: {
-                        beginAtZero: true,
-                        border: { display: false },
-                        grid: { color: 'rgba(148, 163, 184, 0.14)', drawTicks: false },
-                        ticks: { padding: 8, maxTicksLimit: 5, font: { size: 11 }, callback: (v) => fmtCompact(v) }
-                    }
+                    y: { beginAtZero: true, border: { display: false }, grid: { color: 'rgba(148, 163, 184, 0.14)', drawTicks: false }, ticks: { padding: 8, maxTicksLimit: 5, font: { size: 11 }, callback: (v) => fmtCompact(v) } }
                 }
             }
         });
     }
 
-    // 2. Deal Status Breakdown (Donut with Center KPI)
     const sCtx = document.getElementById('dealStatusChart');
     if (sCtx) {
-        const done = statusData.DONE || { count: 0, net: 0 };
-        const part = statusData.PARTIAL || { count: 0, net: 0 };
-        const pend = statusData.PENDING || { count: 0, net: 0 };
+        const done = currentStatusData.DONE || { count: 0, net: 0 };
+        const part = currentStatusData.PARTIAL || { count: 0, net: 0 };
+        const pend = currentStatusData.PENDING || { count: 0, net: 0 };
         const totalDeals = done.count + part.count + pend.count;
 
         const centerTextPlugin = {
             id: 'centerText',
             afterDraw(chart) {
                 const { ctx, chartArea: { left, right, top, bottom } } = chart;
-                const cx = (left + right) / 2;
-                const cy = (top + bottom) / 2;
+                const cx = (left + right) / 2, cy = (top + bottom) / 2;
                 ctx.save();
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillStyle = '#0f172a';
-                ctx.font = '700 22px Inter, sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#0f172a'; ctx.font = '700 22px Inter, sans-serif';
                 ctx.fillText(String(totalDeals), cx, cy - 8);
-                ctx.fillStyle = '#64748b';
-                ctx.font = '600 11px Inter, sans-serif';
+                ctx.fillStyle = '#64748b'; ctx.font = '600 11px Inter, sans-serif';
                 ctx.fillText('Total Deals', cx, cy + 12);
                 ctx.restore();
             }
         };
 
-        new Chart(sCtx, {
+        statusChartInst = new Chart(sCtx, {
             type: 'doughnut',
             plugins: [centerTextPlugin],
             data: {
                 labels: [`Done (${done.count})`, `Partial (${part.count})`, `Pending (${pend.count})`],
-                datasets: [{
-                    data: [done.count, part.count, pend.count],
-                    backgroundColor: ['#059669', '#2563eb', '#d97706'],
-                    borderColor: '#ffffff',
-                    borderWidth: 3,
-                    hoverOffset: 5
-                }]
+                datasets: [{ data: [done.count, part.count, pend.count], backgroundColor: ['#059669', '#2563eb', '#d97706'], borderColor: '#ffffff', borderWidth: 3, hoverOffset: 5 }]
             },
             options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: '72%',
+                responsive: true, maintainAspectRatio: false, cutout: '72%',
                 plugins: {
                     legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 14, font: { size: 11, weight: '600' } } },
-                    tooltip: {
-                        backgroundColor: '#0f172a',
-                        padding: 10,
-                        cornerRadius: 8,
-                        callbacks: {
-                            label: (ctx) => {
-                                const nets = [done.net, part.net, pend.net];
-                                const pct = totalDeals ? Math.round((ctx.parsed / totalDeals) * 100) : 0;
-                                return ` ${ctx.parsed} deals (${pct}%) — ${fmtINR(nets[ctx.dataIndex])}`;
-                            }
-                        }
-                    }
+                    tooltip: { backgroundColor: '#0f172a', padding: 10, cornerRadius: 8, callbacks: { label: (ctx) => { const nets = [done.net, part.net, pend.net]; const pct = totalDeals ? Math.round((ctx.parsed / totalDeals) * 100) : 0; return ` ${ctx.parsed} deals (${pct}%) — ${fmtINR(nets[ctx.dataIndex])}`; } } }
                 }
             }
         });
     }
 
-    // 3. Top Performers (Ranked Horizontal Bars with End-of-Bar Value Labels)
     const tCtx = document.getElementById('topPerformersChart');
     if (tCtx) {
-        const barColors = topData.map((_, i) => i === 0 ? '#d4af37' : (i < 3 ? '#0f172a' : '#64748b'));
+        const barColors = currentTopData.map((_, i) => i === 0 ? '#d4af37' : (i < 3 ? '#0f172a' : '#64748b'));
         const valueLabelPlugin = {
             id: 'barValueLabels',
             afterDatasetsDraw(chart) {
                 const { ctx } = chart;
                 const meta = chart.getDatasetMeta(0);
-                ctx.save();
-                ctx.font = '600 11px Inter, sans-serif';
-                ctx.fillStyle = '#334155';
-                ctx.textBaseline = 'middle';
-                meta.data.forEach((bar, i) => {
-                    const val = topData[i]?.net_commission || 0;
-                    if (val > 0) {
-                        ctx.fillText(fmtCompact(val), bar.x + 6, bar.y);
-                    }
-                });
+                ctx.save(); ctx.font = '600 11px Inter, sans-serif'; ctx.fillStyle = '#334155'; ctx.textBaseline = 'middle';
+                meta.data.forEach((bar, i) => { const val = currentTopData[i]?.net_commission || 0; if (val > 0) ctx.fillText(fmtCompact(val), bar.x + 6, bar.y); });
                 ctx.restore();
             }
         };
 
-        new Chart(tCtx, {
+        topChartInst = new Chart(tCtx, {
             type: 'bar',
             plugins: [valueLabelPlugin],
             data: {
-                labels: topData.map(d => d.name.split(' ')[0]),
-                datasets: [{
-                    label: 'Net Brokerage',
-                    data: topData.map(d => d.net_commission),
-                    backgroundColor: barColors,
-                    borderRadius: { topRight: 4, bottomRight: 4, topLeft: 0, bottomLeft: 0 },
-                    borderSkipped: 'left',
-                    barThickness: 16
-                }]
+                labels: currentTopData.map(d => d.name.split(' ')[0]),
+                datasets: [{ label: 'Net Brokerage', data: currentTopData.map(d => d.net_commission), backgroundColor: barColors, borderRadius: { topRight: 4, bottomRight: 4, topLeft: 0, bottomLeft: 0 }, borderSkipped: 'left', barThickness: 16 }]
             },
             options: {
-                indexAxis: 'y',
-                layout: { padding: { right: 42 } },
-                responsive: true,
-                maintainAspectRatio: false,
+                indexAxis: 'y', layout: { padding: { right: 42 } }, responsive: true, maintainAspectRatio: false,
                 plugins: {
                     legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#0f172a',
-                        padding: 10,
-                        cornerRadius: 8,
-                        callbacks: {
-                            label: (ctx) => {
-                                const item = topData[ctx.dataIndex];
-                                return ` ${fmtINR(ctx.parsed.x)} (${item.deals} deal${item.deals === 1 ? '' : 's'})`;
-                            }
-                        }
-                    }
+                    tooltip: { backgroundColor: '#0f172a', padding: 10, cornerRadius: 8, callbacks: { label: (ctx) => { const item = currentTopData[ctx.dataIndex]; return ` ${fmtINR(ctx.parsed.x)} (${item.deals} deal${item.deals === 1 ? '' : 's'})`; } } }
                 },
                 scales: {
-                    x: {
-                        beginAtZero: true,
-                        border: { display: false },
-                        grid: { color: 'rgba(148, 163, 184, 0.14)', drawTicks: false },
-                        ticks: { padding: 6, maxTicksLimit: 5, font: { size: 11 }, callback: (v) => fmtCompact(v) }
-                    },
+                    x: { beginAtZero: true, border: { display: false }, grid: { color: 'rgba(148, 163, 184, 0.14)', drawTicks: false }, ticks: { padding: 6, maxTicksLimit: 5, font: { size: 11 }, callback: (v) => fmtCompact(v) } },
                     y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11, weight: '600' }, color: '#1e293b' } }
                 }
             }
         });
     }
-})();
+}
+
+async function loadChartRange(range, btn) {
+    document.querySelectorAll('.chart-range-btn').forEach(b => {
+        b.style.background = 'transparent';
+        b.style.color = 'var(--text-muted)';
+    });
+    if (btn) {
+        btn.style.background = '#0f172a';
+        btn.style.color = '#fff';
+    }
+    try {
+        const resp = await fetch(`{{ url_for('admin_analytics_json') }}?range=${encodeURIComponent(range)}`);
+        const data = await resp.json();
+        if (data.ok) {
+            document.querySelectorAll('.chart-period-badge').forEach(el => { el.textContent = data.label; });
+            renderDashboardCharts(data.analytics_monthly, data.analytics_status, data.analytics_top);
+        }
+    } catch (err) {
+        console.error('Failed to load chart range', err);
+    }
+}
+
+renderDashboardCharts({{ analytics_monthly | tojson }}, {{ analytics_status | tojson }}, {{ analytics_top | tojson }});
 
 function openAskCityscope(preset) {
     const drawer = document.getElementById('askCityscopeDrawer');

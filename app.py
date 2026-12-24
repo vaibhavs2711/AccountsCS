@@ -216,28 +216,10 @@ def admin_dashboard():
     recent_transactions = models.get_transactions_by_month(month, year)[:10]
 
     # Analytics
-    monthly_raw = models.get_monthly_analytics(6)
-    analytics_monthly = [
-        {
-            'label': f"{MONTH_NAMES[r['month']][:3]} {str(r['year'])[-2:]}",
-            'net_commission': round(float(r['total_net'] or 0), 2),
-            'employee_commission': round(float(r['total_emp_comm'] or 0), 2),
-            'deal_count': int(r['deal_count'] or 0),
-        }
-        for r in monthly_raw
-    ]
-    status_raw = models.get_deal_status_breakdown()
-    analytics_status = {r['payment_status']: {'count': int(r['cnt']), 'net': round(float(r['total_net'] or 0), 2)} for r in status_raw}
-    top_raw = models.get_top_performers_chart(6)
-    analytics_top = [
-        {
-            'name': r['name'],
-            'net_commission': round(float(r['total_net'] or 0), 2),
-            'employee_commission': round(float(r['total_emp_comm'] or 0), 2),
-            'deals': int(r['deal_count'] or 0),
-        }
-        for r in top_raw
-    ]
+    chart_data = _build_chart_payload('6m')
+    analytics_monthly = chart_data['analytics_monthly']
+    analytics_status = chart_data['analytics_status']
+    analytics_top = chart_data['analytics_top']
 
     return render_template('admin/dashboard.html',
         current_user=user,
@@ -1710,6 +1692,46 @@ def _auto_audit_mutations(response):
     except Exception:
         pass
     return response
+
+
+def _build_chart_payload(timeline: str = '6m'):
+    _, _, _, period_label = models._analytics_period_clause(timeline)
+    monthly_raw = models.get_monthly_analytics(timeline=timeline)
+    analytics_monthly = [
+        {
+            'label': f"{MONTH_NAMES[r['month']][:3]} {str(r['year'])[-2:]}",
+            'net_commission': round(float(r['total_net'] or 0), 2),
+            'employee_commission': round(float(r['total_emp_comm'] or 0), 2),
+            'deal_count': int(r['deal_count'] or 0),
+        }
+        for r in monthly_raw
+    ]
+    status_raw = models.get_deal_status_breakdown(timeline=timeline)
+    analytics_status = {r['payment_status']: {'count': int(r['cnt']), 'net': round(float(r['total_net'] or 0), 2)} for r in status_raw}
+    top_raw = models.get_top_performers_chart(6, timeline=timeline)
+    analytics_top = [
+        {
+            'name': r['name'],
+            'net_commission': round(float(r['total_net'] or 0), 2),
+            'employee_commission': round(float(r['total_emp_comm'] or 0), 2),
+            'deals': int(r['deal_count'] or 0),
+        }
+        for r in top_raw
+    ]
+    return {
+        'label': period_label,
+        'analytics_monthly': analytics_monthly,
+        'analytics_status': analytics_status,
+        'analytics_top': analytics_top,
+    }
+
+
+@app.route('/admin/analytics')
+@admin_required
+def admin_analytics_json():
+    """Return filtered dashboard chart data for timeline selector."""
+    timeline = request.args.get('range', '6m')
+    return jsonify({'ok': True, **_build_chart_payload(timeline)})
 
 
 @app.route('/admin/ai-ask', methods=['POST'])
