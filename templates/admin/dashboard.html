@@ -133,6 +133,63 @@
     </div>
 </div>
 
+<!-- AI Anomaly & Audit Alerts -->
+<div class="card" id="anomalyCard" style="margin-bottom: 20px; border-left: 4px solid {% if anomalies|selectattr('severity', 'equalto', 'high')|list|length > 0 %}var(--danger){% elif anomalies|length > 0 %}var(--warning){% else %}var(--success){% endif %};">
+    <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <span style="display:flex; align-items:center; gap:8px;">
+            🛡️ AI Anomaly &amp; Audit Alerts
+            <span class="badge {% if anomalies|length > 0 %}bg-warning text-dark{% else %}bg-success{% endif %}" style="font-size:0.72rem;">
+                {{ anomalies|length }} {% if anomalies|length == 1 %}Alert{% else %}Alerts{% endif %}
+            </span>
+        </span>
+        <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="openAskCityscope('Show anomalies')" style="font-size:0.76rem; padding:3px 10px;">✨ Ask AI</button>
+            <a href="{{ url_for('admin_audit_logs') }}" class="btn btn-sm btn-outline-secondary" style="font-size:0.76rem; padding:3px 10px;">Audit Timeline →</a>
+        </div>
+    </div>
+    {% if anomalies|length > 0 %}
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px;">
+        {% for a in anomalies[:6] %}
+        <div style="padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column; gap: 4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span style="font-size:0.7rem; font-weight:700; text-transform:uppercase; padding:2px 7px; border-radius:4px;
+                    {% if a.severity == 'high' %}background:#fee2e2; color:#b91c1c;
+                    {% elif a.severity == 'medium' %}background:#fef3c7; color:#92400e;
+                    {% else %}background:#e0f2fe; color:#0369a1;{% endif %}">
+                    {{ a.severity }} • {{ a.category }}
+                </span>
+                {% if a.entity_type == 'employee' and a.employee_id %}
+                <a href="{{ url_for('admin_employee_detail', id=a.employee_id) }}" style="font-size:0.72rem; font-weight:600;">Inspect ↗</a>
+                {% elif a.entity_type == 'transaction' %}
+                <a href="{{ url_for('admin_transactions') }}" style="font-size:0.72rem; font-weight:600;">View Deals ↗</a>
+                {% endif %}
+            </div>
+            <div style="font-weight:700; font-size:0.84rem; color:var(--text);">{{ a.title }}</div>
+            <div style="font-size:0.77rem; color:var(--text-muted); line-height:1.35;">{{ a.description }}</div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="font-size:0.84rem; color:var(--success); font-weight:600;">✔ No financial or attendance anomalies detected right now.</div>
+    {% endif %}
+</div>
+
+<!-- Interactive Analytics & Charts -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-bottom: 20px;">
+    <div class="card" style="margin-bottom:0;">
+        <div class="card-title" style="font-size:0.92rem;">📈 Monthly Brokerage vs. Payouts</div>
+        <div style="position:relative; height:220px;"><canvas id="monthlyRevenueChart"></canvas></div>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+        <div class="card-title" style="font-size:0.92rem;">🎯 Deal Status Breakdown</div>
+        <div style="position:relative; height:220px;"><canvas id="dealStatusChart"></canvas></div>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+        <div class="card-title" style="font-size:0.92rem;">🏅 Top Performers (Net Brokerage)</div>
+        <div style="position:relative; height:220px;"><canvas id="topPerformersChart"></canvas></div>
+    </div>
+</div>
+
 <!-- Employee Performance Leaderboard Preview -->
 <div class="card">
     <div class="card-title" style="display: flex; justify-content: space-between; align-items: center;">
@@ -538,5 +595,166 @@ document.querySelectorAll('tr[data-emp-color]').forEach(function(row) {
         label.style.textAlign = 'right';
     }
 });
+</script>
+
+<!-- Ask Cityscope Floating Button & Drawer -->
+<button type="button" onclick="openAskCityscope()" class="no-pdf"
+    style="position:fixed; bottom:24px; right:24px; z-index:1040; background:linear-gradient(135deg,#0f172a,#1e293b); color:#d4af37; border:1px solid #d4af37; border-radius:999px; padding:12px 20px; font-weight:700; font-size:0.88rem; box-shadow:0 10px 25px rgba(15,23,42,0.28); cursor:pointer; display:flex; align-items:center; gap:8px;">
+    ✨ Ask Cityscope AI
+</button>
+
+<div id="askCityscopeDrawer" class="no-pdf" style="display:none; position:fixed; top:0; right:0; width:min(460px, 100vw); height:100vh; background:var(--surface); border-left:1px solid var(--border); box-shadow:-8px 0 30px rgba(0,0,0,0.18); z-index:1060; flex-direction:column;">
+    <div style="padding:16px 20px; background:#0f172a; color:#fff; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+            <div style="font-weight:700; font-size:1rem; color:#d4af37;">✨ Ask Cityscope</div>
+            <div style="font-size:0.74rem; color:#cbd5e1;">Natural-Language Financial &amp; HR Assistant</div>
+        </div>
+        <button type="button" onclick="closeAskCityscope()" style="background:none; border:none; color:#cbd5e1; font-size:1.3rem; cursor:pointer;">✕</button>
+    </div>
+    <div style="padding:12px 16px; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; gap:6px; background:var(--bg);">
+        <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size:0.72rem;" onclick="askPreset('Who has the highest unsettled advances?')">Unsettled advances</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size:0.72rem;" onclick="askPreset('Total unpaid employee commissions?')">Unpaid payouts</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size:0.72rem;" onclick="askPreset('Show pending deals')">Pending deals</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size:0.72rem;" onclick="askPreset('Top performers leaderboard')">Top performers</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size:0.72rem;" onclick="askPreset('Show anomalies')">Anomalies</button>
+    </div>
+    <div id="askChatBody" style="flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div style="padding:10px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--border); font-size:0.84rem; color:var(--text);">
+            Ask me anything about <strong>deals, commissions, unsettled advances, pending payouts, leaves, anomalies, or any employee</strong>!
+        </div>
+    </div>
+    <form onsubmit="submitAskCityscope(event)" style="padding:12px 16px; border-top:1px solid var(--border); display:flex; gap:8px; background:var(--surface);">
+        <input type="text" id="askQuestionInput" class="form-control" placeholder="e.g. Who has unpaid commissions?" required style="font-size:0.86rem;">
+        <button type="submit" id="askSendBtn" class="btn btn-primary" style="white-space:nowrap; font-weight:600;">Ask</button>
+    </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+(function initDashboardCharts() {
+    if (typeof Chart === 'undefined') return;
+    const monthlyData = {{ analytics_monthly | tojson }};
+    const statusData = {{ analytics_status | tojson }};
+    const topData = {{ analytics_top | tojson }};
+
+    const mCtx = document.getElementById('monthlyRevenueChart');
+    if (mCtx) {
+        new Chart(mCtx, {
+            type: 'bar',
+            data: {
+                labels: monthlyData.map(d => d.label),
+                datasets: [
+                    { label: 'Net Brokerage', data: monthlyData.map(d => d.net_commission), backgroundColor: '#0f172a', borderRadius: 4 },
+                    { label: 'Emp. Commission', data: monthlyData.map(d => d.employee_commission), backgroundColor: '#d4af37', borderRadius: 4 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } }
+        });
+    }
+
+    const sCtx = document.getElementById('dealStatusChart');
+    if (sCtx) {
+        const doneCnt = (statusData.DONE && statusData.DONE.count) || 0;
+        const partCnt = (statusData.PARTIAL && statusData.PARTIAL.count) || 0;
+        const pendCnt = (statusData.PENDING && statusData.PENDING.count) || 0;
+        new Chart(sCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Done', 'Partial', 'Pending'],
+                datasets: [{ data: [doneCnt, partCnt, pendCnt], backgroundColor: ['#10b981', '#3b82f6', '#f59e0b'], borderWidth: 0 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } }
+        });
+    }
+
+    const tCtx = document.getElementById('topPerformersChart');
+    if (tCtx) {
+        new Chart(tCtx, {
+            type: 'bar',
+            data: {
+                labels: topData.map(d => d.name.split(' ')[0]),
+                datasets: [{ label: 'Net Brokerage', data: topData.map(d => d.net_commission), backgroundColor: '#10b981', borderRadius: 4 }]
+            },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+    }
+})();
+
+function openAskCityscope(preset) {
+    const drawer = document.getElementById('askCityscopeDrawer');
+    drawer.style.display = 'flex';
+    const inp = document.getElementById('askQuestionInput');
+    if (preset) {
+        inp.value = preset;
+        submitAskCityscope();
+    } else {
+        inp.focus();
+    }
+}
+function closeAskCityscope() {
+    document.getElementById('askCityscopeDrawer').style.display = 'none';
+}
+function askPreset(q) {
+    document.getElementById('askQuestionInput').value = q;
+    submitAskCityscope();
+}
+async function submitAskCityscope(e) {
+    if (e) e.preventDefault();
+    const inp = document.getElementById('askQuestionInput');
+    const q = inp.value.trim();
+    if (!q) return;
+    const chat = document.getElementById('askChatBody');
+    const btn = document.getElementById('askSendBtn');
+
+    const userBubble = document.createElement('div');
+    userBubble.style.cssText = 'align-self:flex-end; background:#0f172a; color:#fff; padding:8px 12px; border-radius:10px; font-size:0.84rem; max-width:85%;';
+    userBubble.textContent = q;
+    chat.appendChild(userBubble);
+    inp.value = '';
+    btn.disabled = true;
+    btn.textContent = '...';
+
+    try {
+        const resp = await fetch("{{ url_for('admin_ai_ask') }}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': "{{ csrf_token() }}" },
+            body: JSON.stringify({ question: q })
+        });
+        const data = await resp.json();
+        const botBubble = document.createElement('div');
+        botBubble.style.cssText = 'background:var(--bg); border:1px solid var(--border); padding:12px; border-radius:10px; font-size:0.83rem; color:var(--text);';
+
+        let html = '<div>' + (data.answer || 'No response').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>') + '</div>';
+        if (data.kpis && data.kpis.length) {
+            html += '<div style="display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:8px;">';
+            data.kpis.forEach(k => {
+                html += `<div style="background:var(--surface); border:1px solid var(--border); padding:6px 8px; border-radius:6px;"><div style="font-size:0.68rem; color:var(--text-muted);">${k.label}</div><div style="font-weight:700; font-size:0.85rem;">${k.value}</div></div>`;
+            });
+            html += '</div>';
+        }
+        if (data.rows && data.rows.length && data.columns && data.columns.length) {
+            html += '<div style="overflow-x:auto; margin-top:8px; max-height:220px;"><table class="table table-sm mb-0" style="font-size:0.74rem;"><thead><tr>';
+            data.columns.forEach(c => { html += `<th>${c}</th>`; });
+            html += '</tr></thead><tbody>';
+            data.rows.slice(0, 10).forEach(r => {
+                html += '<tr>';
+                data.columns.forEach(c => { html += `<td>${r[c] ?? '-'}</td>`; });
+                html += '</tr>';
+            });
+            html += '</tbody></table></div>';
+        }
+        botBubble.innerHTML = html;
+        chat.appendChild(botBubble);
+    } catch (err) {
+        const errBubble = document.createElement('div');
+        errBubble.style.cssText = 'color:#b91c1c; font-size:0.82rem;';
+        errBubble.textContent = 'Error contacting Ask Cityscope.';
+        chat.appendChild(errBubble);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ask';
+        chat.scrollTop = chat.scrollHeight;
+    }
+}
 </script>
 {% endblock %}

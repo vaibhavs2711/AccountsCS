@@ -242,6 +242,26 @@ def run_seed():
                 cur.execute("ALTER TABLE transactions ADD COLUMN emp_payout_status ENUM('UNPAID', 'PAID') NOT NULL DEFAULT 'UNPAID'")
                 print("✔ Column 'emp_payout_status' migrated on transactions.")
 
+            # --- audit_logs (financial & HR compliance timeline) ---
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    actor_id INT NULL,
+                    actor_name VARCHAR(255) NOT NULL DEFAULT 'System',
+                    action VARCHAR(100) NOT NULL,
+                    entity_type VARCHAR(50) NOT NULL,
+                    entity_id INT NULL,
+                    summary VARCHAR(500) NOT NULL,
+                    details TEXT NULL,
+                    ip_address VARCHAR(64) NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_audit_created (created_at),
+                    INDEX idx_audit_entity (entity_type, entity_id),
+                    INDEX idx_audit_action (action)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            print("✔ Table 'audit_logs' ensured.")
+
             # ----------------------------------------------------------
             # 3. Seed admin user (skip if already exists)
             # ----------------------------------------------------------

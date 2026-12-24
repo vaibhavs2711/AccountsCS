@@ -1,0 +1,67 @@
+{% extends "admin/base.html" %}
+{% block title %}Audit Timeline — Cityscope Accounts{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+    <div>
+        <h2 style="margin:0;">📜 Audit Log &amp; Activity Timeline</h2>
+        <p class="text-muted-custom" style="margin:4px 0 0; font-size:0.85rem;">Complete compliance trail of financial, advance, leave, and employee actions.</p>
+    </div>
+    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary btn-sm">← Back to Dashboard</a>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+    <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+        <input type="text" name="q" value="{{ search }}" class="form-control" placeholder="Search actor, summary, or details..." style="max-width:260px; font-size:0.85rem;">
+        <select name="entity" class="form-select" style="max-width:170px; font-size:0.85rem;">
+            <option value="">All Entities</option>
+            <option value="transactions" {% if entity_filter == 'transactions' %}selected{% endif %}>Transactions</option>
+            <option value="employee" {% if entity_filter == 'employee' %}selected{% endif %}>Employees</option>
+            <option value="employees" {% if entity_filter == 'employees' %}selected{% endif %}>Employees (Bulk/Add)</option>
+            <option value="advance" {% if entity_filter == 'advance' %}selected{% endif %}>Advances</option>
+            <option value="leaves" {% if entity_filter == 'leaves' %}selected{% endif %}>Leaves</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        {% if search or entity_filter or action_filter %}
+        <a href="{{ url_for('admin_audit_logs') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        {% endif %}
+    </form>
+</div>
+
+<div class="card">
+    {% if logs|length > 0 %}
+    <div class="table-responsive">
+        <table class="table mb-0" style="font-size:0.85rem;">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Summary</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    <td style="white-space:nowrap; color:var(--text-muted);">{{ log.created_at.strftime('%d %b %Y, %I:%M %p') if log.created_at else '-' }}</td>
+                    <td><strong>{{ log.actor_name }}</strong></td>
+                    <td>
+                        <span class="badge bg-dark" style="font-size:0.72rem; letter-spacing:0.3px;">{{ log.action }}</span>
+                    </td>
+                    <td><span style="text-transform:capitalize;">{{ log.entity_type }}</span>{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
+                    <td>{{ log.summary }}</td>
+                    <td style="color:var(--text-muted); font-size:0.78rem; max-width:260px; word-break:break-word;">{{ log.details or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div style="text-align:center; padding:28px; color:var(--text-muted); font-size:0.88rem;">
+        No audit events recorded yet. Any transaction, advance, leave, or employee update will appear here automatically.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

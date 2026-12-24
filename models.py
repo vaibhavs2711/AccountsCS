@@ -1310,3 +1310,124 @@ def get_advance_by_id(advance_id: int):
             return cur.fetchone()
     finally:
         db.close()
+
+
+# ============================= AUDIT LOGS ================================
+
+def log_audit(actor_id: Optional[int], actor_name: str, action: str,
+              entity_type: str, entity_id: Optional[int], summary: str,
+              details: Optional[str] = None, ip_address: Optional[str] = None):
+    """Insert an audit log entry. Failsafe so primary action never crashes if table missing."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute(
+                """INSERT INTO audit_logs
+                   (actor_id, actor_name, action, entity_type, entity_id, summary, details, ip_address)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (actor_id, (actor_name or 'System')[:255], action[:100], entity_type[:50],
+                 entity_id, summary[:500], details, (ip_address or '')[:64] or None)
+            )
+    except Exception as e:
+        print(f"[AuditLog] Failed to record audit event: {e}")
+    finally:
+        db.close()
+
+
+def get_audit_logs(action_filter: str = '', entity_filter: str = '',
+                   search: str = '', limit: int = 200):
+    """Fetch audit log entries with optional filters."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            clauses = []
+            params = []
+            if action_filter:
+                clauses.append("action = %s")
+                params.append(action_filter)
+            if entity_filter:
+                clauses.append("entity_type = %s")
+                params.append(entity_filter)
+            if search:
+                clauses.append("(summary LIKE %s OR actor_name LIKE %s OR details LIKE %s)")
+                like = f"%{search}%"
+                params.extend([like, like, like])
+            where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+            params.append(int(limit))
+            cur.execute(
+                f"SELECT * FROM audit_logs {where} ORDER BY created_at DESC, id DESC LIMIT %s",
+                tuple(params)
+            )
+            return cur.fetchall()
+    except Exception:
+        return []
+    finally:
+        db.close()
+
+
+# ============================= ANALYTICS =================================
+
+def get_monthly_analytics(months_back: int = 6):
+    """Return monthly net_commission, employee_commission, and deal counts for charts."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT year, month,
+                          COUNT(*) AS deal_count,
+                          COALESCE(SUM(net_commission), 0) AS total_net,
+                          COALESCE(SUM(employee_commission), 0) AS total_emp_comm,
+                          COALESCE(SUM(CASE WHEN payment_status = 'DONE' THEN 1 ELSE 0 END), 0) AS done_count,
+                          COALESCE(SUM(CASE WHEN payment_status = 'PARTIAL' THEN 1 ELSE 0 END), 0) AS partial_count,
+                          COALESCE(SUM(CASE WHEN payment_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pending_count
+                   FROM transactions
+                   GROUP BY year, month
+                   ORDER BY year DESC, month DESC
+                   LIMIT %s""",
+                (int(months_back),)
+            )
+            rows = cur.fetchall()
+            return list(reversed(rows))
+    finally:
+        db.close()
+
+
+def get_deal_status_breakdown():
+    """Return counts and sums grouped by payment_status."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT payment_status,
+                          COUNT(*) AS cnt,
+                          COALESCE(SUM(net_commission), 0) AS total_net
+                   FROM transactions
+                   GROUP BY payment_status"""
+            )
+            return cur.fetchall()
+    finally:
+        db.close()
+
+
+def get_top_performers_chart(limit: int = 6):
+    """Return top employees by total net commission."""
+    db = get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT u.id, u.name,
+                          COUNT(t.id) AS deal_count,
+                          COALESCE(SUM(t.net_commission), 0) AS total_net,
+                          COALESCE(SUM(t.employee_commission), 0) AS total_emp_comm
+                   FROM users u
+                   LEFT JOIN transactions t ON t.employee_id = u.id
+                   WHERE u.role = 'EMPLOYEE' AND u.is_active = 1
+                     AND (u.team_type IS NULL OR u.team_type != 'ADMIN_STAFF')
+                   GROUP BY u.id, u.name
+                   ORDER BY total_net DESC
+                   LIMIT %s""",
+                (int(limit),)
+            )
+            return cur.fetchall()
+    finally:
+        db.close()

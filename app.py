@@ -21,6 +21,8 @@ from commission import (
 )
 import models
 import notifications
+import ai_assistant
+import pdf_generator
 from flask_wtf.csrf import CSRFProtect, CSRFError
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -213,6 +215,31 @@ def admin_dashboard():
     # Recent transactions this month (up to 10)
     recent_transactions = models.get_transactions_by_month(month, year)[:10]
 
+    # Analytics & AI Anomalies
+    anomalies = ai_assistant.detect_anomalies()
+    monthly_raw = models.get_monthly_analytics(6)
+    analytics_monthly = [
+        {
+            'label': f"{MONTH_NAMES[r['month']][:3]} {str(r['year'])[-2:]}",
+            'net_commission': round(float(r['total_net'] or 0), 2),
+            'employee_commission': round(float(r['total_emp_comm'] or 0), 2),
+            'deal_count': int(r['deal_count'] or 0),
+        }
+        for r in monthly_raw
+    ]
+    status_raw = models.get_deal_status_breakdown()
+    analytics_status = {r['payment_status']: {'count': int(r['cnt']), 'net': round(float(r['total_net'] or 0), 2)} for r in status_raw}
+    top_raw = models.get_top_performers_chart(6)
+    analytics_top = [
+        {
+            'name': r['name'],
+            'net_commission': round(float(r['total_net'] or 0), 2),
+            'employee_commission': round(float(r['total_emp_comm'] or 0), 2),
+            'deals': int(r['deal_count'] or 0),
+        }
+        for r in top_raw
+    ]
+
     return render_template('admin/dashboard.html',
         current_user=user,
         current_month_name=MONTH_NAMES[month],
@@ -227,6 +254,10 @@ def admin_dashboard():
         pending_leaves=pending_leaves,
         leaderboard=leaderboard,
         recent_transactions=recent_transactions,
+        anomalies=anomalies,
+        analytics_monthly=analytics_monthly,
+        analytics_status=analytics_status,
+        analytics_top=analytics_top,
     )
 
 
@@ -434,6 +465,7 @@ def admin_transactions():
         sel_emp=sel_emp,
         selected_employee=selected_employee,
         summary_stats=summary_stats,
+        flagged_map=ai_assistant.get_flagged_transaction_map(),
     )
 
 
@@ -1641,6 +1673,189 @@ def internal_whatsapp_reply():
     text = data.get('text', '')
     reply = notifications.process_whatsapp_reply(sender, text)
     return jsonify({'ok': True, 'reply': reply})
+
+
+# ---------------------------------------------------------------------------
+# AI Assistant, Anomaly Audit, Audit Timeline, PDF Statements & Bulk Actions
+# ---------------------------------------------------------------------------
+
+@app.after_request
+def _auto_audit_mutations(response):
+    """Automatically record audit_logs for authenticated POST actions on admin & leave routes."""
+    try:
+        if request.method == 'POST' and response.status_code in (200, 302):
+            path = request.path or ''
+            if path in ('/admin/ai-ask', '/internal/whatsapp-reply', '/login', '/logout'):
+                return response
+            if path.startswith('/admin/') or path.startswith('/employee/leave/'):
+                user = get_current_user()
+                if user:
+                    parts = [p for p in path.strip('/').split('/') if p]
+                    entity_type = parts[1] if len(parts) > 1 else 'system'
+                    entity_id = next((int(p) for p in parts if p.isdigit()), None)
+                    action = '_'.join(p.upper().replace('-', '_') for p in parts if not p.isdigit())
+                    summary = f"{user['name']} executed {action} ({path})"
+                    safe_fields = {
+                        k: v[:80] for k, v in request.form.items()
+                        if k not in ('csrf_token', 'password', 'new_password', 'confirm_password', 'current_password') and v
+                    }
+                    details = ', '.join(f"{k}={v}" for k, v in list(safe_fields.items())[:8]) or None
+                    models.log_audit(
+                        actor_id=user['id'],
+                        actor_name=user['name'],
+                        action=action,
+                        entity_type=entity_type,
+                        entity_id=entity_id,
+                        summary=summary,
+                        details=details,
+                        ip_address=request.remote_addr,
+                    )
+    except Exception:
+        pass
+    return response
+
+
+@app.route('/admin/ai-ask', methods=['POST'])
+@admin_required
+def admin_ai_ask():
+    """Ask Cityscope NL Assistant endpoint."""
+    data = request.get_json(silent=True) or {}
+    question = (data.get('question') or request.form.get('question') or '').strip()
+    result = ai_assistant.answer_nl_query(question)
+    return jsonify({'ok': True, **result})
+
+
+@app.route('/admin/anomalies')
+@admin_required
+def admin_anomalies():
+    """Return live AI anomaly & audit alerts as JSON."""
+    anomalies = ai_assistant.detect_anomalies()
+    return jsonify({'ok': True, 'count': len(anomalies), 'anomalies': anomalies})
+
+
+@app.route('/admin/audit-logs')
+@admin_required
+def admin_audit_logs():
+    """Audit Log & Activity Timeline page."""
+    user = get_current_user()
+    action_filter = request.args.get('action', '').strip()
+    entity_filter = request.args.get('entity', '').strip()
+    search = request.args.get('q', '').strip()
+    logs = models.get_audit_logs(action_filter=action_filter, entity_filter=entity_filter, search=search, limit=250)
+    return render_template(
+        'admin/audit_logs.html',
+        current_user=user,
+        logs=logs,
+        action_filter=action_filter,
+        entity_filter=entity_filter,
+        search=search,
+    )
+
+
+@app.route('/admin/employee/<int:id>/statement.pdf')
+@admin_required
+def admin_employee_statement_pdf(id):
+    """Download branded PDF commission statement for an employee."""
+    emp = models.get_user_by_id(id)
+    if not emp or emp['role'] != 'EMPLOYEE':
+        flash('Employee not found.', 'danger')
+        return redirect(url_for('admin_employees'))
+
+    txs = models.get_transactions_by_employee(id)
+    advances = models.get_advances_by_employee(id)
+    pdf_bytes = pdf_generator.generate_employee_statement_pdf(
+        employee=emp,
+        transactions=txs,
+        advances=advances,
+        period_label="All Time",
+    )
+    safe_name = ''.join(ch if ch.isalnum() else '_' for ch in emp['name']).strip('_')
+    filename = f"Cityscope_Statement_{safe_name}.pdf"
+    return Response(
+        pdf_bytes,
+        mimetype='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )
+
+
+@app.route('/admin/employee/<int:id>/send-statement', methods=['POST'])
+@admin_required
+def admin_employee_send_statement(id):
+    """Send employee commission statement summary via WhatsApp."""
+    emp = models.get_user_by_id(id)
+    if not emp or emp['role'] != 'EMPLOYEE':
+        return redirect(url_for('admin_employees'))
+
+    txs = models.get_transactions_by_employee(id)
+    advances = models.get_advances_by_employee(id)
+    total_net = sum(float(t.get('net_commission') or 0) for t in txs)
+    total_emp = sum(float(t.get('employee_commission') or 0) for t in txs)
+    unpaid = sum(float(t.get('employee_commission') or 0) for t in txs if t.get('emp_payout_status') != 'PAID')
+    active_adv = sum(float(a.get('amount') or 0) for a in advances if a.get('status') == 'ACTIVE')
+    net_payable = unpaid - active_adv
+
+    msg = (
+        f"📄 *Commission Statement — CityScope*\n\n"
+        f"👤 *Employee:* {emp['name']}\n"
+        f"📊 *Total Deals:* {len(txs)}\n"
+        f"🏢 *Net Brokerage:* {format_inr(total_net)}\n"
+        f"💰 *Gross Employee Share:* {format_inr(total_emp)}\n"
+        f"⏳ *Unpaid Commission:* {format_inr(unpaid)}\n"
+        f"💳 *Active Advances:* {format_inr(active_adv)}\n"
+        f"✅ *Net Payable:* {format_inr(net_payable)}"
+    )
+    notifications._broadcast_message(msg)
+    session['emp_detail_success'] = f'Commission statement summary sent via WhatsApp for {emp["name"]}.'
+    return redirect(url_for('admin_employee_detail', id=id))
+
+
+@app.route('/admin/transactions/bulk', methods=['POST'])
+@admin_required
+def admin_transactions_bulk():
+    """Perform bulk actions (settle, pay_employee, delete) on selected transactions."""
+    user = get_current_user()
+    action = request.form.get('bulk_action', '').strip()
+    raw_ids = request.form.getlist('tx_ids')
+    tx_ids = []
+    for x in raw_ids:
+        try:
+            tx_ids.append(int(x))
+        except (TypeError, ValueError):
+            pass
+
+    if not tx_ids or action not in ('settle', 'pay_employee', 'delete'):
+        session['tx_error'] = 'Select at least one transaction and a valid bulk action.'
+        return redirect(url_for('admin_transactions'))
+
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    processed = 0
+    for tid in tx_ids:
+        tx = models.get_transaction_by_id(tid)
+        if not tx:
+            continue
+        if action == 'settle':
+            models.settle_transaction(tid)
+            processed += 1
+        elif action == 'pay_employee':
+            if tx.get('emp_payout_status') != 'PAID':
+                models.mark_employee_commission_paid(tid, tx['employee_id'], float(tx['employee_commission'] or 0), today_str, 'Bulk payout')
+                processed += 1
+        elif action == 'delete':
+            models.delete_transaction(tid)
+            processed += 1
+
+    models.log_audit(
+        actor_id=user['id'],
+        actor_name=user['name'],
+        action=f'BULK_{action.upper()}',
+        entity_type='transactions',
+        entity_id=None,
+        summary=f"{user['name']} ran bulk {action} on {processed} transaction(s)",
+        details=f"IDs: {','.join(map(str, tx_ids[:20]))}",
+        ip_address=request.remote_addr,
+    )
+    session['tx_success'] = f'Bulk action "{action.replace("_", " ").title()}" applied to {processed} transaction(s).'
+    return redirect(url_for('admin_transactions'))
 
 
 # ---------------------------------------------------------------------------

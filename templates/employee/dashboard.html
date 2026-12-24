@@ -278,15 +278,58 @@
             <p class="text-muted-custom" style="font-size:0.85rem; padding:8px 0;">No transactions yet.</p>
         {% endif %}
     </div>
+
+    <!-- Interactive Commission & Target Simulator -->
+    <div class="card" style="margin-top: 16px;">
+        <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span>🧮 Commission &amp; Target Simulator</span>
+            <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">Your Share Rate: {{ ((employee.commission_rate or 0.20) * 100) | round(1) }}%</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
+            <div>
+                <label class="form-label" style="font-size:0.78rem; font-weight:600;">Buyer Brokerage (₹)</label>
+                <input type="number" id="simBuyer" class="form-control form-control-sm" value="50000" min="0" oninput="runSim()">
+                <label style="font-size:0.74rem; margin-top:4px; display:flex; align-items:center; gap:5px; cursor:pointer;">
+                    <input type="checkbox" id="simBuyerGst" onchange="runSim()"> Deduct 6% GST
+                </label>
+            </div>
+            <div>
+                <label class="form-label" style="font-size:0.78rem; font-weight:600;">Seller Brokerage (₹)</label>
+                <input type="number" id="simSeller" class="form-control form-control-sm" value="50000" min="0" oninput="runSim()">
+                <label style="font-size:0.74rem; margin-top:4px; display:flex; align-items:center; gap:5px; cursor:pointer;">
+                    <input type="checkbox" id="simSellerGst" onchange="runSim()"> Deduct 6% GST
+                </label>
+            </div>
+            <div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 14px; display:flex; flex-direction:column; justify-content:center;">
+                <div style="font-size:0.72rem; color:var(--text-muted);">Simulated Net Brokerage</div>
+                <div id="simNetOut" style="font-size:1.05rem; font-weight:700; color:var(--primary);">₹1,00,000</div>
+                <div style="font-size:0.72rem; color:var(--text-muted); margin-top:6px;">Your Estimated Commission</div>
+                <div id="simEmpOut" style="font-size:1.15rem; font-weight:800; color:var(--success);">₹20,000</div>
+            </div>
+        </div>
+    </div>
     {% endif %}
 
 </div>
 <script>
+    function runSim() {
+        const b = parseFloat(document.getElementById('simBuyer')?.value || 0) || 0;
+        const s = parseFloat(document.getElementById('simSeller')?.value || 0) || 0;
+        const bGst = document.getElementById('simBuyerGst')?.checked;
+        const sGst = document.getElementById('simSellerGst')?.checked;
+        const rate = {{ (employee.commission_rate or 0.20) | float }};
+        const net = (bGst ? b * 0.94 : b) + (sGst ? s * 0.94 : s);
+        const emp = net * rate;
+        const fmt = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+        document.getElementById('simNetOut').textContent = fmt(net);
+        document.getElementById('simEmpOut').textContent = fmt(emp);
+    }
     document.addEventListener("DOMContentLoaded", function() {
         document.querySelectorAll('.achievement-fill').forEach(el => {
             el.style.width = el.getAttribute('data-width') + '%';
             el.style.background = el.getAttribute('data-bg');
         });
+        if (document.getElementById('simBuyer')) runSim();
     });
 </script>
 {% endblock %}

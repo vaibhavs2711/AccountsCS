@@ -53,3 +53,7 @@ WPPCONNECT_URL = os.environ.get('WPPCONNECT_URL') or 'http://127.0.0.1:3001'
 WPPCONNECT_SECRET = os.environ.get('WPPCONNECT_SECRET') or 'cityscope-wpp-secret'
 WHATSAPP_NOTIFY_NUMBERS = os.environ.get('WHATSAPP_NOTIFY_NUMBERS') or os.environ.get('DMISTRY_WHATSAPP_NUMBER') or ''
 DAILY_LEAVE_NOTIFY_TIME = os.environ.get('DAILY_LEAVE_NOTIFY_TIME') or '09:30'
+
+# Optional AI API Keys for Ask Cityscope NL Assistant (works offline with built-in engine if unset)
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY') or ''
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY') or ''

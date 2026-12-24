@@ -467,11 +467,36 @@
             </select>
         </form>
     </div>
+
+    <!-- Quick Status & Anomaly Filter Pills + Bulk Action Bar -->
+    <div class="no-pdf" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="btn btn-sm btn-dark tx-pill active" onclick="setStatusPill(this, 'ALL')">All</button>
+            <button type="button" class="btn btn-sm btn-outline-warning tx-pill" onclick="setStatusPill(this, 'PENDING')">Pending</button>
+            <button type="button" class="btn btn-sm btn-outline-primary tx-pill" onclick="setStatusPill(this, 'PARTIAL')">Partial</button>
+            <button type="button" class="btn btn-sm btn-outline-success tx-pill" onclick="setStatusPill(this, 'DONE')">Done</button>
+            <button type="button" class="btn btn-sm btn-outline-danger tx-pill" onclick="setStatusPill(this, 'FLAGGED')">⚠ Flagged ({{ flagged_map|length }})</button>
+        </div>
+
+        <form id="bulkActionForm" method="POST" action="{{ url_for('admin_transactions_bulk') }}" style="display:none; align-items:center; gap:8px; margin:0; background:var(--bg); padding:6px 12px; border-radius:8px; border:1px solid var(--border);">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <span id="bulkSelectedCount" style="font-size:0.8rem; font-weight:700; color:var(--primary);">0 selected</span>
+            <select name="bulk_action" class="form-select form-select-sm" style="width:auto; font-size:0.8rem;" required>
+                <option value="">Choose Bulk Action...</option>
+                <option value="settle">Mark Deal Settled (DONE)</option>
+                <option value="pay_employee">Mark Employee Paid</option>
+                <option value="delete">Delete Selected</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-primary" onclick="return confirmBulkSubmit()">Apply</button>
+        </form>
+    </div>
+
     {% if transactions|length > 0 %}
     <div class="table-responsive table-responsive-stack">
         <table class="table mb-0" id="transactionsTable">
             <thead>
                 <tr>
+                    <th class="no-pdf" style="width:32px;"><input type="checkbox" id="selectAllTx" onclick="toggleSelectAllTx(this)" title="Select all visible"></th>
                     <th style="white-space: nowrap;">Date</th>
                     <th style="max-width: 150px;">Property</th>
                     <th style="white-space: nowrap;">CSID</th>
@@ -487,11 +512,16 @@
             </thead>
             <tbody>
                 {% for t in transactions %}
-                <tr>
+                {% set tx_alerts = flagged_map.get(t.id, []) %}
+                <tr data-status="{{ t.payment_status }}" data-flagged="{{ '1' if tx_alerts else '0' }}">
+                    <td class="no-pdf"><input type="checkbox" class="tx-row-cb" value="{{ t.id }}" onchange="updateBulkSelection()"></td>
                     <td data-label="Date" style="color:var(--text-muted); white-space: nowrap;">{{ t.transaction_date.strftime('%d %b %Y') if t.transaction_date else '—' }}</td>
                     <td data-label="Property">
-                        <div style="display:flex; align-items:center;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                             <strong style="color:var(--primary); font-size:0.8rem; word-break: break-word;">{{ t.property_name }}</strong>
+                            {% if tx_alerts %}
+                            <span class="badge bg-danger" style="font-size:0.65rem;" title="{{ tx_alerts | join(' | ') }}">⚠ Anomaly</span>
+                            {% endif %}
                         </div>
                         {% if t.basic_price %}
                         <div style="font-size: 0.72rem; color: var(--text-muted);">Val: {{ format_inr(t.basic_price) }}</div>
@@ -1132,6 +1162,72 @@ window.addEventListener('DOMContentLoaded', function() {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+    }
+
+    let currentStatusPill = 'ALL';
+    function setStatusPill(btn, status) {
+        currentStatusPill = status;
+        document.querySelectorAll('.tx-pill').forEach(b => {
+            b.classList.remove('btn-dark', 'active');
+        });
+        btn.classList.add('btn-dark', 'active');
+        applyCombinedTxFilters();
+    }
+
+    function applyCombinedTxFilters() {
+        const q = (document.getElementById('transactionSearch')?.value || '').toLowerCase();
+        const rows = document.querySelectorAll('#transactionsTable tbody tr');
+        rows.forEach(row => {
+            const textMatch = !q || row.textContent.toLowerCase().includes(q);
+            const rowStatus = row.getAttribute('data-status');
+            const isFlagged = row.getAttribute('data-flagged') === '1';
+            let pillMatch = true;
+            if (currentStatusPill === 'FLAGGED') pillMatch = isFlagged;
+            else if (currentStatusPill !== 'ALL') pillMatch = (rowStatus === currentStatusPill);
+            row.style.display = (textMatch && pillMatch) ? '' : 'none';
+        });
+    }
+
+    function toggleSelectAllTx(master) {
+        document.querySelectorAll('#transactionsTable tbody tr').forEach(row => {
+            if (row.style.display !== 'none') {
+                const cb = row.querySelector('.tx-row-cb');
+                if (cb) cb.checked = master.checked;
+            }
+        });
+        updateBulkSelection();
+    }
+
+    function updateBulkSelection() {
+        const checked = Array.from(document.querySelectorAll('.tx-row-cb:checked'));
+        const form = document.getElementById('bulkActionForm');
+        const label = document.getElementById('bulkSelectedCount');
+        if (!form) return;
+        if (checked.length > 0) {
+            form.style.display = 'flex';
+            label.textContent = checked.length + ' selected';
+        } else {
+            form.style.display = 'none';
+        }
+    }
+
+    function confirmBulkSubmit() {
+        const form = document.getElementById('bulkActionForm');
+        form.querySelectorAll('input[name="tx_ids"]').forEach(el => el.remove());
+        const checked = Array.from(document.querySelectorAll('.tx-row-cb:checked'));
+        if (!checked.length) return false;
+        const action = form.querySelector('select[name="bulk_action"]').value;
+        if (action === 'delete' && !confirm(`Delete ${checked.length} selected transaction(s)? This cannot be undone.`)) {
+            return false;
+        }
+        checked.forEach(cb => {
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'tx_ids';
+            hidden.value = cb.value;
+            form.appendChild(hidden);
+        });
+        return true;
     }
 </script>
 {% endblock %}
