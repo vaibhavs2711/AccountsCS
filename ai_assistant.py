@@ -200,7 +200,7 @@ DOMAIN_VOCAB = [
     'achievement', 'leaderboard', 'ranking', 'performer', 'performers', 'top', 'best', 'highest',
     'most', 'least', 'lowest', 'bottom', 'worst', 'minimum', 'zero', 'monthly', 'quarter',
     'recent', 'latest', 'newest', 'audit', 'activity', 'history', 'logs', 'anomaly', 'anomalies',
-    'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+    'january', 'february', 'march', 'april', 'june', 'july', 'august', 'many', 'how',
     'september', 'october', 'november', 'december', 'month', 'this', 'last', 'calculate', 'formula',
 ]
 
@@ -220,7 +220,8 @@ def _normalize_question(raw_q: str, employee_names: list = None) -> str:
         tok = match.group(0)
         if tok in vocab_set or len(tok) < 4 or tok.startswith('csid-'):
             return tok
-        hit = difflib.get_close_matches(tok, vocab, n=1, cutoff=0.76)
+        cutoff = 0.70 if len(tok) >= 5 else 0.78
+        hit = difflib.get_close_matches(tok, vocab, n=1, cutoff=cutoff)
         return hit[0] if hit else tok
 
     return re.sub(r'[a-z0-9\-]+', _fix_tok, q)
@@ -460,7 +461,7 @@ def _builtin_nl_engine(question: str) -> dict:
                 }
 
             # 3. Top / Highest / Best Performers
-            if any(w in q for w in ['top', 'best', 'leaderboard', 'highest', 'most business', 'most deal', 'performer', 'ranking']):
+            if any(w in q for w in ['top', 'best', 'leaderboard', 'highest', 'most business', 'most deal', 'performer', 'ranking']) and not any(w in q for w in ['advance', 'unpaid', 'payout']):
                 join_cond = f"t.employee_id = u.id" + (f" AND {period_sql}" if period_sql else "")
                 cur.execute(
                     f"""SELECT u.name AS Employee,
