@@ -608,6 +608,117 @@ def _builtin_nl_engine(question: str) -> dict:
                     "mode": "builtin",
                 }
 
+            # 11.7 Broker / GST / Buyer / Seller / Payout History specific queries
+            if any(w in q for w in ['broker', 'gst', 'buyer', 'seller']):
+                if 'broker' in q:
+                    cur.execute(
+                        """SELECT t.property_id AS `Property ID`, t.property_name AS `Property`,
+                                  u.name AS `Employee`, t.net_commission AS `Net Brokerage`
+                           FROM transactions t JOIN users u ON t.employee_id = u.id
+                           WHERE t.buyer_is_broker = 1 OR t.seller_is_broker = 1
+                           ORDER BY t.transaction_date DESC LIMIT 15"""
+                    )
+                    rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                    return {
+                        "answer": f"Found **{len(rows)}** deal(s) involving an external broker (buyer or seller side).",
+                        "kpis": [{"label": "Broker Deals", "value": str(len(rows))}],
+                        "rows": _fmt_money_cols(rows, {'Net Brokerage'}),
+                        "columns": list(rows[0].keys()) if rows else [],
+                        "mode": "builtin",
+                    }
+                if 'gst' in q:
+                    cur.execute(
+                        """SELECT COUNT(*) AS cnt, COALESCE(SUM(net_commission), 0) AS net_c
+                           FROM transactions WHERE buyer_gst_applied = 1 OR seller_gst_applied = 1 OR gst_applied = 1"""
+                    )
+                    g = cur.fetchone()
+                    cur.execute(
+                        """SELECT t.property_id AS `Property ID`, t.property_name AS `Property`,
+                                  t.buyer_gst_applied AS `Buyer GST`, t.seller_gst_applied AS `Seller GST`,
+                                  t.net_commission AS `Net Brokerage`
+                           FROM transactions t
+                           WHERE t.buyer_gst_applied = 1 OR t.seller_gst_applied = 1 OR t.gst_applied = 1
+                           ORDER BY t.transaction_date DESC LIMIT 15"""
+                    )
+                    rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                    return {
+                        "answer": f"**{g['cnt']}** deal(s) have 6% GST deducted, totaling **{format_inr(g['net_c'])}** in net brokerage.",
+                        "kpis": [{"label": "GST Deals", "value": str(g['cnt'])}, {"label": "Net Brokerage", "value": format_inr(g['net_c'])}],
+                        "rows": _fmt_money_cols(rows, {'Net Brokerage'}),
+                        "columns": list(rows[0].keys()) if rows else [],
+                        "mode": "builtin",
+                    }
+
+            # 11.8 Software / Rules / How-To Knowledge Base
+            if any(w in q for w in ['how does', 'how is', 'rule', 'formula', 'calculate', 'multiplier', 'commission rate', 'financial year', 'whatsapp', 'pdf', 'bulk']):
+                return {
+                    "answer": (
+                        "**Cityscope Accounts — System Rules & Features**:\n"
+                        "• **GST**: 6% is deducted from buyer/seller brokerage when GST is enabled.\n"
+                        "• **Team Multipliers & Shares**: Core Team (10× salary target, 30% share), Normal Team (7×, 20%), Rent Team (5×, 20%), Admin Staff (leaves only).\n"
+                        "• **Indian FY**: Q1 (Apr–Jun), Q2 (Jul–Sep), Q3 (Oct–Dec), Q4 (Jan–Mar).\n"
+                        "• **Features**: Ask Cityscope AI, Interactive Analytics, PDF Statements + WhatsApp Send, Audit Timeline, Bulk Deal Actions, and Employee Simulator."
+                    ),
+                    "kpis": [
+                        {"label": "GST Rate", "value": "6%"},
+                        {"label": "Core Share", "value": "30%"},
+                        {"label": "Normal/Rent", "value": "20%"},
+                    ],
+                    "rows": [],
+                    "columns": [],
+                    "mode": "builtin",
+                }
+
+            # 11.9 Universal Smart Entity Search (matches any property name, buyer, seller, or advance reason!)
+            stop_words = {
+                'what', 'which', 'who', 'where', 'when', 'how', 'much', 'many', 'is', 'are', 'was', 'were',
+                'the', 'for', 'and', 'with', 'from', 'that', 'this', 'show', 'tell', 'give', 'find', 'me',
+                'about', 'details', 'detail', 'status', 'deal', 'deals', 'transaction', 'transactions',
+                'employee', 'employees', 'cityscope', 'accounts', 'all', 'any', 'has', 'have', 'had', 'did', 'done'
+            }
+            tokens = [t for t in re.findall(r'[a-z0-9\-]{3,}', q) if t not in stop_words]
+            for tok in sorted(tokens, key=len, reverse=True)[:4]:
+                like = f"%{tok}%"
+                cur.execute(
+                    """SELECT t.property_id AS `Property ID`, t.property_name AS `Property`,
+                              u.name AS `Employee`, t.net_commission AS `Net Brokerage`,
+                              t.payment_status AS `Status`
+                       FROM transactions t
+                       JOIN users u ON t.employee_id = u.id
+                       WHERE LOWER(t.property_name) LIKE %s OR LOWER(t.property_id) LIKE %s
+                          OR LOWER(COALESCE(t.buyer_name, '')) LIKE %s OR LOWER(COALESCE(t.seller_name, '')) LIKE %s
+                       ORDER BY t.transaction_date DESC LIMIT 12""",
+                    (like, like, like, like),
+                )
+                found_tx = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                if found_tx:
+                    tot = sum(r['Net Brokerage'] for r in found_tx)
+                    return {
+                        "answer": f"Found **{len(found_tx)}** matching deal(s) for **\"{tok}\"** totaling **{format_inr(tot)}** in net brokerage.",
+                        "kpis": [{"label": "Matches", "value": str(len(found_tx))}, {"label": "Net Brokerage", "value": format_inr(tot)}],
+                        "rows": _fmt_money_cols(found_tx, {'Net Brokerage'}),
+                        "columns": list(found_tx[0].keys()),
+                        "mode": "builtin",
+                    }
+
+                cur.execute(
+                    """SELECT u.name AS `Employee`, a.advance_type AS `Type`, a.amount AS `Amount`,
+                              a.status AS `Status`, COALESCE(a.reason, '-') AS `Reason`
+                       FROM advances a JOIN users u ON a.employee_id = u.id
+                       WHERE LOWER(COALESCE(a.reason, '')) LIKE %s OR LOWER(a.advance_type) LIKE %s
+                       ORDER BY a.advance_date DESC LIMIT 10""",
+                    (like, like),
+                )
+                found_adv = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                if found_adv:
+                    return {
+                        "answer": f"Found **{len(found_adv)}** advance record(s) matching **\"{tok}\"**.",
+                        "kpis": [],
+                        "rows": _fmt_money_cols(found_adv, {'Amount'}),
+                        "columns": list(found_adv[0].keys()),
+                        "mode": "builtin",
+                    }
+
             # 12. Period-specific deals / revenue (e.g. "deals in November", "Q3 revenue", "this month")
             if period_sql:
                 cur.execute(
