@@ -1734,6 +1734,251 @@ def admin_analytics_json():
     return jsonify({'ok': True, **_build_chart_payload(timeline)})
 
 
+@app.route('/admin/command-search')
+@admin_required
+def admin_command_search():
+    """Global Ctrl+K Command Palette search across pages, employees, and deals."""
+    q = (request.args.get('q') or '').strip().lower()
+    items = []
+    pages = [
+        {'title': 'Dashboard', 'subtitle': 'Analytics, KPIs & Ask Cityscope AI', 'url': url_for('admin_dashboard'), 'kind': 'Page'},
+        {'title': 'Transactions', 'subtitle': 'Manage property deals, bulk actions & filters', 'url': url_for('admin_transactions'), 'kind': 'Page'},
+        {'title': 'Bulk Import Deals (CSV)', 'subtitle': 'Upload & validate CSV deals', 'url': url_for('admin_import_transactions'), 'kind': 'Action'},
+        {'title': 'Employees', 'subtitle': 'Manage staff, salaries & monthly broadcasts', 'url': url_for('admin_employees'), 'kind': 'Page'},
+        {'title': 'Leaderboard', 'subtitle': 'Monthly & quarterly employee rankings', 'url': url_for('admin_leaderboard'), 'kind': 'Page'},
+        {'title': 'Leave Requests', 'subtitle': 'Approve or reject employee leaves', 'url': url_for('admin_leaves'), 'kind': 'Page'},
+        {'title': 'Audit Timeline', 'subtitle': 'Compliance trail of all actions', 'url': url_for('admin_audit_logs'), 'kind': 'Page'},
+        {'title': 'My Profile', 'subtitle': 'Admin profile & password settings', 'url': url_for('admin_profile'), 'kind': 'Page'},
+    ]
+    for p in pages:
+        if not q or q in p['title'].lower() or q in p['subtitle'].lower():
+            items.append(p)
+
+    db = models.get_db()
+    try:
+        with db.cursor() as cur:
+            like = f"%{q}%"
+            if q:
+                cur.execute(
+                    "SELECT id, name, email FROM users WHERE role = 'EMPLOYEE' AND (LOWER(name) LIKE %s OR LOWER(email) LIKE %s) LIMIT 6",
+                    (like, like),
+                )
+            else:
+                cur.execute("SELECT id, name, email FROM users WHERE role = 'EMPLOYEE' AND is_active = 1 ORDER BY name LIMIT 4")
+            for emp in cur.fetchall() or []:
+                items.append({
+                    'title': emp['name'],
+                    'subtitle': emp['email'],
+                    'url': url_for('admin_employee_detail', id=emp['id']),
+                    'kind': 'Employee',
+                })
+
+            if q:
+                cur.execute(
+                    """SELECT t.property_id, t.property_name, t.payment_status, u.name AS emp_name
+                       FROM transactions t JOIN users u ON t.employee_id = u.id
+                       WHERE LOWER(t.property_id) LIKE %s OR LOWER(t.property_name) LIKE %s
+                       ORDER BY t.transaction_date DESC LIMIT 6""",
+                    (like, like),
+                )
+                for tx in cur.fetchall() or []:
+                    items.append({
+                        'title': f"{tx['property_id']} — {tx['property_name']}",
+                        'subtitle': f"{tx['emp_name']} • {tx['payment_status']}",
+                        'url': url_for('admin_transactions'),
+                        'kind': 'Deal',
+                    })
+    finally:
+        db.close()
+    return jsonify({'ok': True, 'items': items[:14]})
+
+
+@app.route('/admin/transactions/send-reminders', methods=['POST'])
+@admin_required
+def admin_send_payment_reminders():
+    """Trigger automated WhatsApp payment follow-up reminders for overdue deals."""
+    res = notifications.send_payment_followup_reminders(min_age_days=15)
+    if res.get('sent'):
+        session['tx_success'] = f"Payment follow-up reminder sent via WhatsApp for {res['count']} overdue deal(s)."
+    else:
+        session['tx_success'] = res.get('message', 'No overdue pending deals found.')
+    return redirect(url_for('admin_transactions'))
+
+
+@app.route('/admin/employees/broadcast-statements', methods=['POST'])
+@admin_required
+def admin_broadcast_monthly_statements():
+    """Broadcast monthly commission statements for all active employees via WhatsApp."""
+    res = notifications.broadcast_monthly_statements()
+    session['emp_success'] = f"Monthly commission statements ({res['period']}) broadcast via WhatsApp for {res['sent']} employee(s)."
+    return redirect(url_for('admin_employees'))
+
+
+@app.route('/admin/transactions/import/template.csv')
+@admin_required
+def admin_import_template_csv():
+    """Download sample CSV template for bulk deal import."""
+    sample = (
+        "property_id,property_name,employee_name,buyer_amount,seller_amount,basic_price,buyer_gst,seller_gst,buyer_name,seller_name,transaction_date,payment_status\n"
+        "CSID-2701,Sample Skyline 3BHK,Aarav Sharma,85000,75000,12000000,1,0,Rahul Shah,Meera Kapoor,2026-12-20,PENDING\n"
+    )
+    return Response(
+        sample,
+        mimetype='text/csv',
+        headers={'Content-Disposition': 'attachment; filename="cityscope_deals_template.csv"'},
+    )
+
+
+@app.route('/admin/transactions/import', methods=['GET', 'POST'])
+@admin_required
+def admin_import_transactions():
+    """Smart CSV Bulk Deal Importer with validation preview and one-click commit."""
+    import csv
+    import io
+    import json
+
+    user = get_current_user()
+    if request.method == 'GET':
+        return render_template('admin/import_transactions.html', current_user=user)
+
+    step = request.form.get('step', 'preview')
+    if step == 'commit':
+        raw_json = request.form.get('payload_json', '[]')
+        try:
+            rows_to_insert = json.loads(raw_json)
+        except Exception:
+            return render_template('admin/import_transactions.html', current_user=user, error='Invalid import payload.')
+
+        inserted = 0
+        for row in rows_to_insert:
+            tx_dt = datetime.strptime(row['transaction_date'], '%Y-%m-%d')
+            b_amt = float(row['buyer_amount'])
+            s_amt = float(row['seller_amount'])
+            status = row.get('payment_status', 'PENDING')
+            b_recv = b_amt if status == 'DONE' else 0.0
+            s_recv = s_amt if status == 'DONE' else 0.0
+            models.create_transaction({
+                'property_id': row['property_id'],
+                'property_name': row['property_name'],
+                'basic_price': float(row.get('basic_price', 0)),
+                'cityscope_commission': b_amt + s_amt,
+                'buyer_commission_amount': b_amt,
+                'buyer_commission_received': b_recv,
+                'seller_commission_amount': s_amt,
+                'seller_commission_received': s_recv,
+                'buyer_gst_applied': int(row.get('buyer_gst', 0)),
+                'seller_gst_applied': int(row.get('seller_gst', 0)),
+                'buyer_name': row.get('buyer_name', ''),
+                'seller_name': row.get('seller_name', ''),
+                'gst_applied': 1 if (row.get('buyer_gst') or row.get('seller_gst')) else 0,
+                'net_commission': float(row['net_commission']),
+                'employee_commission': float(row['employee_commission']),
+                'payment_status': status,
+                'transaction_date': tx_dt,
+                'month': tx_dt.month,
+                'year': tx_dt.year,
+                'quarter': get_quarter(tx_dt.month),
+                'employee_id': int(row['employee_id']),
+            })
+            inserted += 1
+
+        session['tx_success'] = f"Successfully imported {inserted} deal(s) from CSV!"
+        return redirect(url_for('admin_transactions'))
+
+    # Preview & Validate step
+    f = request.files.get('csv_file')
+    if not f or not f.filename.lower().endswith('.csv'):
+        return render_template('admin/import_transactions.html', current_user=user, error='Please upload a valid .csv file.')
+
+    try:
+        text = f.read().decode('utf-8-sig')
+        reader = csv.DictReader(io.StringIO(text))
+    except Exception as e:
+        return render_template('admin/import_transactions.html', current_user=user, error=f'Could not parse CSV: {e}')
+
+    emp_by_name = {e['name'].strip().lower(): e for e in models.get_all_employees()}
+    db = models.get_db()
+    existing_pids = set()
+    try:
+        with db.cursor() as cur:
+            cur.execute("SELECT UPPER(property_id) AS pid FROM transactions")
+            existing_pids = {r['pid'] for r in cur.fetchall() or []}
+    finally:
+        db.close()
+
+    preview_rows = []
+    valid_payload = []
+    for idx, r in enumerate(reader, start=1):
+        pid = (r.get('property_id') or '').strip().upper()
+        pname = (r.get('property_name') or '').strip()
+        ename = (r.get('employee_name') or '').strip()
+        emp = emp_by_name.get(ename.lower())
+        err = None
+        if not pid or not pname:
+            err = 'Missing property_id or property_name'
+        elif pid in existing_pids:
+            err = f'Duplicate {pid}'
+        elif not emp:
+            err = f'Employee "{ename}" not found'
+
+        try:
+            b_amt = float(r.get('buyer_amount') or 0)
+            s_amt = float(r.get('seller_amount') or 0)
+            basic_price = float(r.get('basic_price') or 0)
+        except ValueError:
+            b_amt, s_amt, basic_price = 0.0, 0.0, 0.0
+            err = err or 'Invalid numeric amount'
+
+        b_gst = 1 if str(r.get('buyer_gst') or '').strip().lower() in ('1', 'true', 'yes') else 0
+        s_gst = 1 if str(r.get('seller_gst') or '').strip().lower() in ('1', 'true', 'yes') else 0
+        tx_date_str = (r.get('transaction_date') or datetime.now().strftime('%Y-%m-%d')).strip()
+        try:
+            datetime.strptime(tx_date_str, '%Y-%m-%d')
+        except ValueError:
+            err = err or 'Invalid date (use YYYY-MM-DD)'
+
+        pay_status = (r.get('payment_status') or 'PENDING').strip().upper()
+        if pay_status not in ('PENDING', 'PARTIAL', 'DONE'):
+            pay_status = 'PENDING'
+
+        net_c, emp_c = (0.0, 0.0)
+        if emp:
+            net_c, emp_c = calculate_commission(b_amt, bool(b_gst), s_amt, bool(s_gst), team_type=emp.get('team_type'), commission_rate=emp.get('commission_rate'))
+
+        row_obj = {
+            'row_num': idx,
+            'valid': err is None,
+            'error': err,
+            'property_id': pid,
+            'property_name': pname,
+            'employee_name': emp['name'] if emp else ename,
+            'employee_id': emp['id'] if emp else None,
+            'buyer_amount': b_amt,
+            'seller_amount': s_amt,
+            'basic_price': basic_price,
+            'buyer_gst': b_gst,
+            'seller_gst': s_gst,
+            'buyer_name': (r.get('buyer_name') or '').strip(),
+            'seller_name': (r.get('seller_name') or '').strip(),
+            'transaction_date': tx_date_str,
+            'payment_status': pay_status,
+            'net_commission': net_c,
+            'employee_commission': emp_c,
+        }
+        preview_rows.append(row_obj)
+        if row_obj['valid']:
+            existing_pids.add(pid)
+            valid_payload.append(row_obj)
+
+    return render_template(
+        'admin/import_transactions.html',
+        current_user=user,
+        preview_rows=preview_rows,
+        valid_count=len(valid_payload),
+        valid_payload_json=json.dumps(valid_payload),
+    )
+
+
 @app.route('/admin/ai-ask', methods=['POST'])
 @admin_required
 def admin_ai_ask():

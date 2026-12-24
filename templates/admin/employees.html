@@ -15,7 +15,13 @@
 </style>
 <div class="page-header card-header-responsive">
     <h2>Employees</h2>
-    <button class="btn btn-primary" onclick="openAddModal()">+ Add Employee</button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <form method="POST" action="{{ url_for('admin_broadcast_monthly_statements') }}" style="margin:0;" onsubmit="return confirm('Send monthly commission statements for all active employees via WhatsApp?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-secondary" style="background:#16a34a; border-color:#15803d; color:#fff;">Broadcast Monthly Statements</button>
+        </form>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Employee</button>
+    </div>
 </div>
 
 {% if success %}

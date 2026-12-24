@@ -1,0 +1,93 @@
+{% extends "admin/base.html" %}
+{% block title %}Bulk Import Deals (CSV) — Cityscope Admin{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+    <div>
+        <h2 style="margin:0; font-weight:800;">Bulk Import Deals (CSV)</h2>
+        <p class="text-muted-custom" style="margin:4px 0 0; font-size:0.85rem;">Upload a CSV file to validate and import multiple property transactions at once.</p>
+    </div>
+    <div style="display:flex; gap:8px;">
+        <a href="{{ url_for('admin_import_template_csv') }}" class="btn btn-secondary btn-sm">Download Sample CSV</a>
+        <a href="{{ url_for('admin_transactions') }}" class="btn btn-outline-secondary btn-sm">← Back to Transactions</a>
+    </div>
+</div>
+
+{% if error %}
+<div class="alert-error" style="margin-bottom:16px;">{{ error }}</div>
+{% endif %}
+{% if success %}
+<div class="alert-success" style="margin-bottom:16px;">{{ success }}</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:18px;">
+    <form method="POST" action="{{ url_for('admin_import_transactions') }}" enctype="multipart/form-data" style="display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="step" value="preview">
+        <div style="flex:1; min-width:240px;">
+            <label class="form-label" style="font-size:0.82rem; font-weight:600;">Select CSV File</label>
+            <input type="file" name="csv_file" accept=".csv" class="form-control" required>
+        </div>
+        <button type="submit" class="btn btn-primary" style="height:38px; font-weight:600;">Preview &amp; Validate</button>
+    </form>
+    <div style="margin-top:10px; font-size:0.78rem; color:var(--text-muted);">
+        Required columns: <code>property_id, property_name, employee_name, buyer_amount, seller_amount</code>. Optional: <code>basic_price, buyer_gst, seller_gst, buyer_name, seller_name, transaction_date (YYYY-MM-DD), payment_status (PENDING/PARTIAL/DONE)</code>.
+    </div>
+</div>
+
+{% if preview_rows is defined and preview_rows|length > 0 %}
+<div class="card">
+    <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <span>Validation Preview ({{ valid_count }} valid / {{ preview_rows|length }} total)</span>
+        {% if valid_count > 0 %}
+        <form method="POST" action="{{ url_for('admin_import_transactions') }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="step" value="commit">
+            <input type="hidden" name="payload_json" value='{{ valid_payload_json }}'>
+            <button type="submit" class="btn btn-success btn-sm" style="font-weight:700; padding:6px 16px;">Import {{ valid_count }} Valid Deal(s)</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0" style="font-size:0.82rem;">
+            <thead>
+                <tr>
+                    <th>Row</th>
+                    <th>Status</th>
+                    <th>Property ID</th>
+                    <th>Property Name</th>
+                    <th>Employee</th>
+                    <th>Buyer Amt</th>
+                    <th>Seller Amt</th>
+                    <th>Net Brokerage</th>
+                    <th>Emp. Share</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in preview_rows %}
+                <tr>
+                    <td>{{ r.row_num }}</td>
+                    <td>
+                        {% if r.valid %}
+                        <span class="badge bg-success">Ready</span>
+                        {% else %}
+                        <span class="badge bg-danger" title="{{ r.error }}">{{ r.error }}</span>
+                        {% endif %}
+                    </td>
+                    <td><strong>{{ r.property_id }}</strong></td>
+                    <td>{{ r.property_name }}</td>
+                    <td>{{ r.employee_name }}</td>
+                    <td>{{ format_inr(r.buyer_amount) }}</td>
+                    <td>{{ format_inr(r.seller_amount) }}</td>
+                    <td>{{ format_inr(r.net_commission) }}</td>
+                    <td>{{ format_inr(r.employee_commission) }}</td>
+                    <td>{{ r.transaction_date }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

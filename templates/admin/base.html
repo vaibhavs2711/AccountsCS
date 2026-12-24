@@ -19,6 +19,14 @@
         </button>
     </div>
 
+        <button type="button" onclick="openCmdPalette()" style="margin:8px 14px 4px; width:calc(100% - 28px); background:var(--bg); border:1px solid var(--border); color:var(--text-muted); border-radius:8px; padding:7px 10px; font-size:0.78rem; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:space-between;">
+            <span style="display:flex; align-items:center; gap:6px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                Quick Search
+            </span>
+            <kbd style="font-size:0.68rem; background:var(--surface); border:1px solid var(--border); padding:1px 5px; border-radius:4px; color:var(--text-muted);">Ctrl+K</kbd>
+        </button>
+
     <nav>
         <a href="{{ url_for('admin_dashboard') }}"
            class="{% if request.path == '/admin' %}active{% endif %}">
@@ -116,5 +124,72 @@ function toggleSidebar() {
         }
     }
 }
+</script>
+
+<!-- Global Ctrl+K Command Palette -->
+<div id="cmdPaletteOverlay" class="no-pdf" onclick="if(event.target===this)closeCmdPalette()" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); backdrop-filter:blur(2px); z-index:2000; align-items:flex-start; justify-content:center; padding-top:12vh;">
+    <div style="width:min(560px, 92vw); background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 24px 48px rgba(0,0,0,0.25); overflow:hidden;">
+        <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--border);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="cmdSearchInput" placeholder="Jump to employee, CSID, page, or action..." autocomplete="off"
+                style="flex:1; border:none; outline:none; background:transparent; font-size:0.95rem; color:var(--text);"
+                oninput="runCmdSearch(this.value)">
+            <kbd style="font-size:0.7rem; color:var(--text-muted); border:1px solid var(--border); padding:2px 6px; border-radius:4px;">ESC</kbd>
+        </div>
+        <div id="cmdResults" style="max-height:340px; overflow-y:auto; padding:6px;"></div>
+    </div>
+</div>
+
+<script>
+let cmdSelectedIdx = 0;
+let cmdItems = [];
+
+function openCmdPalette() {
+    const ov = document.getElementById('cmdPaletteOverlay');
+    ov.style.display = 'flex';
+    const inp = document.getElementById('cmdSearchInput');
+    inp.value = '';
+    inp.focus();
+    runCmdSearch('');
+}
+function closeCmdPalette() {
+    document.getElementById('cmdPaletteOverlay').style.display = 'none';
+}
+async function runCmdSearch(q) {
+    try {
+        const resp = await fetch("{{ url_for('admin_command_search') }}?q=" + encodeURIComponent(q));
+        const data = await resp.json();
+        cmdItems = data.items || [];
+        cmdSelectedIdx = 0;
+        renderCmdItems();
+    } catch (e) {}
+}
+function renderCmdItems() {
+    const box = document.getElementById('cmdResults');
+    if (!cmdItems.length) {
+        box.innerHTML = '<div style="padding:18px; text-align:center; color:var(--text-muted); font-size:0.84rem;">No matching pages, employees, or deals.</div>';
+        return;
+    }
+    box.innerHTML = cmdItems.map((it, i) => `
+        <a href="${it.url}" style="display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-radius:8px; text-decoration:none; color:var(--text); background:${i === cmdSelectedIdx ? 'var(--bg)' : 'transparent'};">
+            <div>
+                <div style="font-weight:600; font-size:0.86rem;">${it.title}</div>
+                <div style="font-size:0.74rem; color:var(--text-muted);">${it.subtitle || ''}</div>
+            </div>
+            <span style="font-size:0.68rem; font-weight:700; text-transform:uppercase; padding:2px 7px; border-radius:4px; background:var(--bg); border:1px solid var(--border); color:var(--text-muted);">${it.kind}</span>
+        </a>
+    `).join('');
+}
+document.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openCmdPalette();
+    } else if (document.getElementById('cmdPaletteOverlay').style.display === 'flex') {
+        if (e.key === 'Escape') closeCmdPalette();
+        else if (e.key === 'ArrowDown') { e.preventDefault(); cmdSelectedIdx = Math.min(cmdSelectedIdx + 1, cmdItems.length - 1); renderCmdItems(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); cmdSelectedIdx = Math.max(cmdSelectedIdx - 1, 0); renderCmdItems(); }
+        else if (e.key === 'Enter' && cmdItems[cmdSelectedIdx]) { e.preventDefault(); window.location = cmdItems[cmdSelectedIdx].url; }
+    }
+});
 </script>
 {% endblock %}

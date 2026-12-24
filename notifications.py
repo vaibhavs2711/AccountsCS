@@ -227,3 +227,103 @@ def process_whatsapp_reply(sender_chat_id: str, text: str):
 
     models.reject_leave(leave['id'])
     return f"❌ Leave #{leave['id']} for *{leave['employee_name']}* ({date_fmt}) has been *REJECTED*."
+
+
+# ---------------------------------------------------------------------------
+# #2: Automated WhatsApp Payment Follow-Up Reminders
+# ---------------------------------------------------------------------------
+
+def get_overdue_pending_deals(min_age_days: int = 15) -> list:
+    """Return PENDING/PARTIAL deals older than min_age_days with pending buyer/seller amounts."""
+    db = models.get_db()
+    try:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT t.id, t.property_id, t.property_name, t.payment_status,
+                          t.buyer_commission_amount, t.buyer_commission_received,
+                          t.seller_commission_amount, t.seller_commission_received,
+                          t.net_commission, u.name AS employee_name,
+                          DATEDIFF(CURDATE(), DATE(t.transaction_date)) AS age_days
+                   FROM transactions t
+                   JOIN users u ON t.employee_id = u.id
+                   WHERE t.payment_status IN ('PENDING', 'PARTIAL')
+                     AND DATEDIFF(CURDATE(), DATE(t.transaction_date)) >= %s
+                   ORDER BY age_days DESC""",
+                (int(min_age_days),),
+            )
+            return cur.fetchall() or []
+    finally:
+        db.close()
+
+
+def send_payment_followup_reminders(min_age_days: int = 15) -> dict:
+    """Build and broadcast a WhatsApp payment follow-up digest for overdue deals."""
+    from commission import format_inr
+    deals = get_overdue_pending_deals(min_age_days)
+    if not deals:
+        return {"sent": False, "count": 0, "message": "No overdue pending deals found."}
+
+    lines = [
+        f"⏰ *Payment Follow-Up Reminder — CityScope*",
+        f"_{len(deals)} deal(s) pending collection for {min_age_days}+ days:_\n",
+    ]
+    total_due = 0.0
+    for d in deals[:12]:
+        b_due = max(0.0, float(d.get('buyer_commission_amount') or 0) - float(d.get('buyer_commission_received') or 0))
+        s_due = max(0.0, float(d.get('seller_commission_amount') or 0) - float(d.get('seller_commission_received') or 0))
+        due = b_due + s_due
+        total_due += due
+        lines.append(
+            f"• *{d['property_id']}* ({d['property_name']}) — {d['employee_name']}\n"
+            f"  Pending: *{format_inr(due)}* | Age: {d['age_days']}d ({d['payment_status']})"
+        )
+    if len(deals) > 12:
+        lines.append(f"\n_...and {len(deals) - 12} more deal(s)._")
+    lines.append(f"\n💰 *Total Overdue Shown:* {format_inr(total_due)}")
+
+    _broadcast_message("\n".join(lines))
+    return {"sent": True, "count": len(deals), "total_due": round(total_due, 2)}
+
+
+# ---------------------------------------------------------------------------
+# #3: Monthly Automated Payslip / Statement Broadcast
+# ---------------------------------------------------------------------------
+
+def broadcast_monthly_statements(month: int = None, year: int = None) -> dict:
+    """Broadcast monthly commission & payout statements for all active sales employees via WhatsApp."""
+    from commission import format_inr, MONTH_NAMES
+    now = datetime.now()
+    m = int(month or now.month)
+    y = int(year or now.year)
+    period_label = f"{MONTH_NAMES[m]} {y}"
+
+    employees = [
+        e for e in models.get_all_employees()
+        if (e.get('is_active') is None or e.get('is_active') == 1)
+        and e.get('team_type') != 'ADMIN_STAFF'
+    ]
+    if not employees:
+        return {"sent": 0, "period": period_label}
+
+    lines = [f"📄 *Monthly Commission Statements — {period_label}*\n"]
+    sent_count = 0
+    for emp in employees:
+        txs = models.get_transactions_by_employee_month(emp['id'], m, y)
+        advances = models.get_advances_by_employee(emp['id'])
+        total_net = sum(float(t.get('net_commission') or 0) for t in txs)
+        total_emp = sum(float(t.get('employee_commission') or 0) for t in txs)
+        unpaid = sum(float(t.get('employee_commission') or 0) for t in txs if t.get('emp_payout_status') != 'PAID')
+        active_adv = sum(float(a.get('amount') or 0) for a in advances if a.get('status') == 'ACTIVE')
+        net_payable = unpaid - active_adv
+        if not txs and active_adv == 0:
+            continue
+        sent_count += 1
+        lines.append(
+            f"👤 *{emp['name']}* ({len(txs)} deals)\n"
+            f"   Brokerage: {format_inr(total_net)} | Share: {format_inr(total_emp)}\n"
+            f"   Unpaid: {format_inr(unpaid)} | Adv: {format_inr(active_adv)} | *Net: {format_inr(net_payable)}*"
+        )
+
+    if sent_count > 0:
+        _broadcast_message("\n".join(lines))
+    return {"sent": sent_count, "period": period_label}
