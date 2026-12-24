@@ -292,8 +292,97 @@ def _builtin_nl_engine(question: str) -> dict:
                     "mode": "builtin",
                 }
 
+            # 1.5 Leaves (handle least/most/today/pending leaves BEFORE generic least/top business!)
+            if any(w in q for w in ['leave', 'absent', 'off today', 'holiday']):
+                if any(w in q for w in ['least', 'lowest', 'fewest', 'zero', 'no leave', 'minimum']):
+                    cur.execute(
+                        """SELECT u.name AS `Employee`,
+                                  SUM(CASE WHEN l.status = 'APPROVED' THEN 1 ELSE 0 END) AS `Approved Leaves`,
+                                  COUNT(l.id) AS `Total Requests`
+                           FROM users u
+                           LEFT JOIN leave_requests l ON l.employee_id = u.id
+                           WHERE u.role = 'EMPLOYEE' AND u.is_active = 1
+                           GROUP BY u.id, u.name
+                           ORDER BY `Approved Leaves` ASC, `Total Requests` ASC, u.name ASC
+                           LIMIT 15"""
+                    )
+                    rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                    zero_cnt = sum(1 for r in rows if r['Approved Leaves'] == 0)
+                    top_emp = rows[0]['Employee'] if rows else '-'
+                    return {
+                        "answer": (
+                            f"**{top_emp}** (along with **{zero_cnt}** active employee(s) total) has taken the least approved leaves (**0**)."
+                            if zero_cnt > 0 else
+                            f"**{top_emp}** has taken the least approved leaves (**{rows[0]['Approved Leaves']}**)."
+                        ),
+                        "kpis": [
+                            {"label": "Least Leaves", "value": f"{rows[0]['Approved Leaves']} ({top_emp})" if rows else "-"},
+                            {"label": "Zero-Leave Staff", "value": str(zero_cnt)},
+                        ],
+                        "rows": rows,
+                        "columns": list(rows[0].keys()) if rows else [],
+                        "mode": "builtin",
+                    }
+                if any(w in q for w in ['most', 'highest', 'max', 'top']):
+                    cur.execute(
+                        """SELECT u.name AS `Employee`,
+                                  SUM(CASE WHEN l.status = 'APPROVED' THEN 1 ELSE 0 END) AS `Approved Leaves`,
+                                  COUNT(l.id) AS `Total Requests`
+                           FROM users u
+                           LEFT JOIN leave_requests l ON l.employee_id = u.id
+                           WHERE u.role = 'EMPLOYEE' AND u.is_active = 1
+                           GROUP BY u.id, u.name
+                           ORDER BY `Approved Leaves` DESC, `Total Requests` DESC
+                           LIMIT 15"""
+                    )
+                    rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                    return {
+                        "answer": f"**{rows[0]['Employee']}** has the most leaves (**{rows[0]['Approved Leaves']}** approved, **{rows[0]['Total Requests']}** total requests)." if rows else "No leave records found.",
+                        "kpis": [{"label": "Highest Leaves", "value": str(rows[0]['Total Requests']) if rows else "0"}],
+                        "rows": rows,
+                        "columns": list(rows[0].keys()) if rows else [],
+                        "mode": "builtin",
+                    }
+                if 'today' in q:
+                    cur.execute(
+                        """SELECT u.name AS `Employee`, l.date_of_leave AS `Leave Date`,
+                                  l.status AS `Status`, COALESCE(l.reason, '-') AS `Reason`
+                           FROM leave_requests l JOIN users u ON l.employee_id = u.id
+                           WHERE l.date_of_leave = CURDATE()"""
+                    )
+                    rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                    return {
+                        "answer": f"**{len(rows)}** employee(s) have a leave entry for today.",
+                        "kpis": [{"label": "On Leave Today", "value": str(len(rows))}],
+                        "rows": rows,
+                        "columns": list(rows[0].keys()) if rows else [],
+                        "mode": "builtin",
+                    }
+
+                cur.execute(
+                    """SELECT u.name AS `Employee`, l.date_of_leave AS `Leave Date`,
+                              l.status AS `Status`, COALESCE(l.reason, '-') AS `Reason`
+                       FROM leave_requests l
+                       JOIN users u ON l.employee_id = u.id
+                       WHERE l.date_of_leave >= CURDATE() - INTERVAL 7 DAY
+                       ORDER BY l.date_of_leave DESC
+                       LIMIT 20"""
+                )
+                rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                pending_cnt = sum(1 for r in rows if r['Status'] == 'PENDING')
+                return {
+                    "answer": f"Found **{len(rows)}** recent/upcoming leave request(s) (**{pending_cnt}** pending approval).",
+                    "kpis": [
+                        {"label": "Recent/Upcoming", "value": str(len(rows))},
+                        {"label": "Pending Approval", "value": str(pending_cnt)},
+                    ],
+                    "rows": rows,
+                    "columns": list(rows[0].keys()) if rows else [],
+                    "mode": "builtin",
+                }
+
             # 2. Least / Lowest / Bottom / Zero Business or Deals
-            if any(w in q for w in ['least', 'lowest', 'bottom', 'worst', 'minimum', 'zero deal', 'no deal', 'underperform']):
+            if any(w in q for w in ['least', 'lowest', 'bottom', 'worst', 'minimum', 'zero deal', 'no deal', 'underperform']) and not any(w in q for w in ['advance', 'unpaid', 'payout']):
                 join_cond = f"t.employee_id = u.id" + (f" AND {period_sql}" if period_sql else "")
                 cur.execute(
                     f"""SELECT u.name AS Employee,
