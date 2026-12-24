@@ -820,21 +820,25 @@ async function submitAskCityscope(e) {
         const botBubble = document.createElement('div');
         botBubble.style.cssText = 'background:var(--bg); border:1px solid var(--border); padding:12px; border-radius:10px; font-size:0.83rem; color:var(--text);';
 
-        let html = '<div>' + (data.answer || 'No response').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>') + '</div>';
+        let formattedAnswer = (data.answer || 'No response')
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*(.*?)\*/g, '<em>$1</em>')
+            .replace(/\n/g, '<br>');
+        let html = '<div style="line-height:1.5;">' + formattedAnswer + '</div>';
         if (data.kpis && data.kpis.length) {
-            html += '<div style="display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:8px;">';
+            html += '<div style="display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:10px;">';
             data.kpis.forEach(k => {
-                html += `<div style="background:var(--surface); border:1px solid var(--border); padding:6px 8px; border-radius:6px;"><div style="font-size:0.68rem; color:var(--text-muted);">${k.label}</div><div style="font-weight:700; font-size:0.85rem;">${k.value}</div></div>`;
+                html += `<div style="background:var(--surface); border:1px solid var(--border); padding:7px 10px; border-radius:8px;"><div style="font-size:0.68rem; color:var(--text-muted); font-weight:600;">${k.label}</div><div style="font-weight:700; font-size:0.88rem; color:var(--primary);">${k.value}</div></div>`;
             });
             html += '</div>';
         }
         if (data.rows && data.rows.length && data.columns && data.columns.length) {
-            html += '<div style="overflow-x:auto; margin-top:8px; max-height:220px;"><table class="table table-sm mb-0" style="font-size:0.74rem;"><thead><tr>';
-            data.columns.forEach(c => { html += `<th>${c}</th>`; });
+            html += '<div style="overflow-x:auto; margin-top:10px; max-height:240px; border:1px solid var(--border); border-radius:8px; background:var(--surface);"><table class="table table-sm table-hover mb-0" style="font-size:0.75rem;"><thead><tr>';
+            data.columns.forEach(c => { html += `<th style="white-space:nowrap; background:var(--bg); padding:6px 8px;">${c.replace(/_/g, ' ')}</th>`; });
             html += '</tr></thead><tbody>';
-            data.rows.slice(0, 10).forEach(r => {
+            data.rows.slice(0, 12).forEach(r => {
                 html += '<tr>';
-                data.columns.forEach(c => { html += `<td>${r[c] ?? '-'}</td>`; });
+                data.columns.forEach(c => { html += `<td style="padding:5px 8px; white-space:nowrap;">${r[c] ?? '-'}</td>`; });
                 html += '</tr>';
             });
             html += '</tbody></table></div>';

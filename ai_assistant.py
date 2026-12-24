@@ -236,25 +236,28 @@ def _builtin_nl_engine(question: str) -> dict:
                     }
                 return {"answer": f"No transaction found with Property ID **{pid}**.", "kpis": [], "rows": [], "columns": [], "mode": "builtin"}
 
-            # 1. Check if question mentions a specific employee by name
-            cur.execute("SELECT id, name, team_type, salary, commission_rate FROM users WHERE role = 'EMPLOYEE'")
+            # 1. Check if question mentions a specific employee by name (avoid generic words like 'test')
+            cur.execute("SELECT id, name, team_type, salary, target_multiplier, commission_rate FROM users WHERE role = 'EMPLOYEE'")
             employees = cur.fetchall() or []
             matched_emp = None
             for emp in employees:
-                first_name = emp['name'].strip().lower().split()[0]
-                if emp['name'].lower() in q or (len(first_name) >= 3 and re.search(rf'\b{re.escape(first_name)}\b', q)):
+                full_l = emp['name'].strip().lower()
+                first_name = full_l.split()[0]
+                if full_l in q or (len(first_name) >= 4 and first_name not in ('test', 'admin', 'user', 'demo') and re.search(rf'\b{re.escape(first_name)}\b', q)):
                     matched_emp = emp
                     break
 
             if matched_emp:
                 eid = matched_emp['id']
+                where_p = f" AND {period_sql}" if period_sql else ""
                 cur.execute(
-                    """SELECT COUNT(*) AS deals,
+                    f"""SELECT COUNT(*) AS deals,
                               COALESCE(SUM(net_commission), 0) AS net_comm,
                               COALESCE(SUM(employee_commission), 0) AS emp_comm,
+                              COALESCE(SUM(CASE WHEN emp_payout_status = 'PAID' THEN employee_commission ELSE 0 END), 0) AS paid_comm,
                               COALESCE(SUM(CASE WHEN emp_payout_status = 'UNPAID' THEN employee_commission ELSE 0 END), 0) AS unpaid_comm
-                       FROM transactions WHERE employee_id = %s""",
-                    (eid,),
+                       FROM transactions t WHERE t.employee_id = %s{where_p}""",
+                    (eid,) + period_params,
                 )
                 stats = cur.fetchone()
                 cur.execute(
@@ -263,27 +266,28 @@ def _builtin_nl_engine(question: str) -> dict:
                 )
                 adv = cur.fetchone()['active_adv']
                 cur.execute(
-                    """SELECT property_id AS Property_ID, property_name AS Property,
-                              net_commission AS Net_Brokerage, employee_commission AS Emp_Share,
-                              payment_status AS Status, emp_payout_status AS Payout
-                       FROM transactions WHERE employee_id = %s ORDER BY transaction_date DESC LIMIT 10""",
-                    (eid,),
+                    f"""SELECT t.property_id AS `Property ID`, t.property_name AS `Property`,
+                              t.net_commission AS `Net Brokerage`, t.employee_commission AS `Emp. Share`,
+                              t.payment_status AS `Deal Status`, t.emp_payout_status AS `Payout`
+                       FROM transactions t WHERE t.employee_id = %s{where_p} ORDER BY t.transaction_date DESC LIMIT 10""",
+                    (eid,) + period_params,
                 )
                 recent = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                net_payable = float(stats['unpaid_comm'] or 0) - float(adv or 0)
                 return {
                     "answer": (
-                        f"**{matched_emp['name']}** has closed **{stats['deals']}** deal(s) totaling "
-                        f"**{format_inr(stats['net_comm'])}** in net brokerage. "
-                        f"Employee share earned: **{format_inr(stats['emp_comm'])}** "
-                        f"(Unpaid: **{format_inr(stats['unpaid_comm'])}**, Active Advances: **{format_inr(adv)}**)."
+                        f"**{matched_emp['name']}** ({period_label}):\n"
+                        f"• Closed **{stats['deals']}** deal(s) with **{format_inr(stats['net_comm'])}** net brokerage.\n"
+                        f"• Total Commission Earned: **{format_inr(stats['emp_comm'])}** (Paid: {format_inr(stats['paid_comm'])}, Unpaid: {format_inr(stats['unpaid_comm'])}).\n"
+                        f"• Active Advances: **{format_inr(adv)}** | Net Payable: **{format_inr(net_payable)}**."
                     ),
                     "kpis": [
-                        {"label": "Total Deals", "value": str(stats['deals'])},
+                        {"label": "Deals Closed", "value": str(stats['deals'])},
                         {"label": "Net Brokerage", "value": format_inr(stats['net_comm'])},
                         {"label": "Unpaid Payout", "value": format_inr(stats['unpaid_comm'])},
-                        {"label": "Active Advances", "value": format_inr(adv)},
+                        {"label": "Net Payable", "value": format_inr(net_payable)},
                     ],
-                    "rows": _fmt_money_cols(recent, {'Net_Brokerage', 'Emp_Share'}),
+                    "rows": _fmt_money_cols(recent, {'Net Brokerage', 'Emp. Share'}),
                     "columns": list(recent[0].keys()) if recent else [],
                     "mode": "builtin",
                 }
@@ -555,12 +559,70 @@ def _builtin_nl_engine(question: str) -> dict:
                     "mode": "builtin",
                 }
 
+            # 11.5 Monthly Breakdown / Month by Month comparison
+            if any(w in q for w in ['monthly', 'month by month', 'month-wise', 'trend', 'compare month']):
+                cur.execute(
+                    """SELECT year, month,
+                              COUNT(*) AS Deals,
+                              COALESCE(SUM(net_commission), 0) AS `Net Brokerage`,
+                              COALESCE(SUM(employee_commission), 0) AS `Emp. Commission`
+                       FROM transactions
+                       GROUP BY year, month
+                       ORDER BY year DESC, month DESC
+                       LIMIT 12"""
+                )
+                raw = cur.fetchall() or []
+                rows = [
+                    {
+                        "Month": f"{MONTH_NAMES[r['month']][:3]} {r['year']}",
+                        "Deals": r['Deals'],
+                        "Net Brokerage": format_inr(r['Net Brokerage']),
+                        "Emp. Commission": format_inr(r['Emp. Commission']),
+                    }
+                    for r in raw
+                ]
+                return {
+                    "answer": f"Month-by-month brokerage and commission breakdown (latest {len(rows)} month(s)):",
+                    "kpis": [],
+                    "rows": rows,
+                    "columns": ["Month", "Deals", "Net Brokerage", "Emp. Commission"] if rows else [],
+                    "mode": "builtin",
+                }
+
+            # 11.6 Recent / Latest Deals
+            if any(w in q for w in ['recent', 'latest', 'last deal', 'newest']):
+                cur.execute(
+                    """SELECT t.property_id AS `Property ID`, t.property_name AS `Property`,
+                              u.name AS `Employee`, t.net_commission AS `Net Brokerage`,
+                              t.payment_status AS `Status`
+                       FROM transactions t
+                       JOIN users u ON t.employee_id = u.id
+                       ORDER BY t.transaction_date DESC, t.id DESC LIMIT 10"""
+                )
+                rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
+                return {
+                    "answer": f"Here are the **{len(rows)}** most recent deals:",
+                    "kpis": [],
+                    "rows": _fmt_money_cols(rows, {'Net Brokerage'}),
+                    "columns": list(rows[0].keys()) if rows else [],
+                    "mode": "builtin",
+                }
+
             # 12. Period-specific deals / revenue (e.g. "deals in November", "Q3 revenue", "this month")
             if period_sql:
                 cur.execute(
-                    f"""SELECT t.property_id AS Property_ID, t.property_name AS Property,
-                               u.name AS Employee, t.net_commission AS Net_Brokerage,
-                               t.payment_status AS Status
+                    f"""SELECT COUNT(*) AS deals,
+                               COALESCE(SUM(t.net_commission), 0) AS net_comm,
+                               COALESCE(SUM(t.employee_commission), 0) AS emp_comm,
+                               COALESCE(SUM(CASE WHEN t.payment_status = 'DONE' THEN t.net_commission ELSE 0 END), 0) AS done_net
+                        FROM transactions t WHERE {period_sql}""",
+                    period_params,
+                )
+                agg = cur.fetchone()
+                cur.execute(
+                    f"""SELECT t.property_id AS `Property ID`, t.property_name AS `Property`,
+                               u.name AS `Employee`, t.net_commission AS `Net Brokerage`,
+                               t.payment_status AS `Status`
                         FROM transactions t
                         JOIN users u ON t.employee_id = u.id
                         WHERE {period_sql}
@@ -568,14 +630,19 @@ def _builtin_nl_engine(question: str) -> dict:
                     period_params,
                 )
                 rows = [_serialize_row(r) for r in (cur.fetchall() or [])]
-                total_net = sum(r['Net_Brokerage'] for r in rows)
                 return {
-                    "answer": f"In **{period_label}**, Cityscope recorded **{len(rows)}** deal(s) totaling **{format_inr(total_net)}** in net brokerage.",
+                    "answer": (
+                        f"**{period_label} Summary**:\n"
+                        f"• **{agg['deals']}** deal(s) totaling **{format_inr(agg['net_comm'])}** net brokerage.\n"
+                        f"• Settled: **{format_inr(agg['done_net'])}** | Employee Share: **{format_inr(agg['emp_comm'])}**."
+                    ),
                     "kpis": [
-                        {"label": f"{period_label} Deals", "value": str(len(rows))},
-                        {"label": "Net Brokerage", "value": format_inr(total_net)},
+                        {"label": "Deals", "value": str(agg['deals'])},
+                        {"label": "Net Brokerage", "value": format_inr(agg['net_comm'])},
+                        {"label": "Settled", "value": format_inr(agg['done_net'])},
+                        {"label": "Emp. Share", "value": format_inr(agg['emp_comm'])},
                     ],
-                    "rows": _fmt_money_cols(rows, {'Net_Brokerage'}),
+                    "rows": _fmt_money_cols(rows, {'Net Brokerage'}),
                     "columns": list(rows[0].keys()) if rows else [],
                     "mode": "builtin",
                 }
