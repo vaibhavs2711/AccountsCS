@@ -1628,6 +1628,12 @@ def admin_change_password():
     return redirect(url_for('admin_profile'))
 
 
+@app.route('/sw.js')
+def service_worker():
+    """Serve service worker from root scope '/' for mobile Chrome PWA installability."""
+    return app.send_static_file('sw.js'), 200, {'Content-Type': 'application/javascript', 'Service-Worker-Allowed': '/'}
+
+
 @app.route('/internal/whatsapp-reply', methods=['POST'])
 @csrf.exempt
 @limiter.exempt
