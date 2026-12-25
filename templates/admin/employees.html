@@ -129,7 +129,7 @@
             </thead>
             <tbody>
                 {% for emp in employees %}
-                <tr>
+                <tr data-href="{{ url_for('admin_employee_detail', id=emp.id) }}" onclick="window.location=this.dataset.href" style="cursor: pointer;">
                     <td data-label="#">{{ loop.index }}</td>
                     <td data-label="Name">
                         <div style="display: flex; align-items: center; gap: 8px;">
